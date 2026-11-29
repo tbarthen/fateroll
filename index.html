@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#0b1a12" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Fateroll" />
+  <title>Fateroll</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-180.png" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js" } }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <header class="bar">
+      <div class="brand">Fateroll</div>
+      <div class="meta">
+        <span id="turn">Turn 1/15</span>
+        <span class="dot">·</span>
+        <span>Score <b id="grand">0</b></span>
+      </div>
+      <div class="actions">
+        <button id="btn-sound" class="icon" aria-label="Toggle sound" title="Sound">🔊</button>
+        <button id="btn-rules" class="icon" aria-label="Rules" title="Rules">?</button>
+        <button id="btn-menu" class="icon" aria-label="Menu" title="Menu">☰</button>
+      </div>
+    </header>
+
+    <main id="table"></main>
+
+    <div class="status" id="status">Tap Roll to start</div>
+
+    <div class="controls">
+      <button id="btn-roll" class="primary">Roll <small id="rolls-left">3 left</small></button>
+      <button id="btn-score" class="secondary" disabled>Pick a box</button>
+    </div>
+
+    <section class="card" id="card">
+      <div class="col" id="col-basic"></div>
+      <div class="col" id="col-kismet"></div>
+    </section>
+  </div>
+
+  <dialog id="dlg-rules">
+    <h2>How to play</h2>
+    <p>15 turns. Each turn, roll the five dice up to <b>3 times</b>. Between rolls, tap dice to hold them. Then pick a box on the scorecard; each box is used once. If your dice don't qualify, the box scores 0.</p>
+    <p>Dice colors: <span class="pip black">1 &amp; 6 black</span>, <span class="pip red">2 &amp; 5 red</span>, <span class="pip green">3 &amp; 4 green</span>.</p>
+    <h3>Basic section</h3>
+    <p>Aces–Sixes: sum of that number. Bonus: 63–70 → +35, 71–77 → +55, 78+ → +75.</p>
+    <h3>Kismet section</h3>
+    <ul>
+      <li><b>2 Pair Same Color</b> – two pairs of the same color: total of dice</li>
+      <li><b>3 of a Kind</b> – total of dice</li>
+      <li><b>Straight</b> – 1-2-3-4-5 or 2-3-4-5-6: 30</li>
+      <li><b>Flush</b> – all five dice one color: 35</li>
+      <li><b>Full House</b> – total + 15</li>
+      <li><b>Full House Same Color</b> – total + 20</li>
+      <li><b>4 of a Kind</b> – total + 25</li>
+      <li><b>Yarborough</b> – anything: total of dice</li>
+      <li><b>Kismet</b> – five of a kind: total + 50</li>
+    </ul>
+    <form method="dialog"><button class="primary">Got it</button></form>
+  </dialog>
+
+  <dialog id="dlg-menu">
+    <h2>Menu</h2>
+    <div class="menu-list">
+      <button id="btn-new" class="secondary">New game</button>
+      <button id="btn-best" class="secondary">High scores</button>
+      <form method="dialog"><button class="secondary">Close</button></form>
+    </div>
+  </dialog>
+
+  <dialog id="dlg-over">
+    <h2 id="over-title">Game over</h2>
+    <div class="final" id="over-score">0</div>
+    <div id="over-detail" class="detail"></div>
+    <ol id="over-best" class="best"></ol>
+    <form method="dialog"><button class="primary" id="btn-again">Play again</button></form>
+  </dialog>
+
+  <dialog id="dlg-best">
+    <h2>High scores</h2>
+    <ol id="best-list" class="best"></ol>
+    <form method="dialog"><button class="primary">Close</button></form>
+  </dialog>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
