@@ -573,14 +573,16 @@ export class DiceTable {
     }
     if (++this._calm < 8 && elapsed < 7000) return;
 
-    // Detect cocked dice (resting on an edge against something) and nudge them.
+    // Detect dice that aren't lying flat on the felt: tipped on an edge, stacked on
+    // another die, or escaped the table. Nudge them, then lay them flat as a last resort.
     const cocked = [];
     this.dice.forEach((d, i) => {
       if (this.held[i]) return;
-      if (this.readValue(i).tilt < 0.94) cocked.push(i);
-      // Escaped the table? (shouldn't happen) re-roll it.
       const p = d.body.position;
-      if (Math.abs(p.x) > this.hx || Math.abs(p.z) > this.hz || p.y < 0) cocked.push(i);
+      const tipped = this.readValue(i).tilt < 0.94;
+      const stacked = p.y > DIE * 0.75;
+      const escaped = Math.abs(p.x) > this.hx || Math.abs(p.z) > this.hz || p.y < 0;
+      if (tipped || stacked || escaped) cocked.push(i);
     });
     if (cocked.length && this._nudges < 4) {
       this._nudges++;
@@ -590,7 +592,9 @@ export class DiceTable {
         b.position.x = THREE.MathUtils.clamp(b.position.x, -this.hx + 0.7, this.hx - 0.7);
         b.position.z = THREE.MathUtils.clamp(b.position.z, -this.hz + 0.7, this.hz - 1.8);
         b.position.y = Math.max(b.position.y, 0.9);
-        b.velocity.set((Math.random() - 0.5) * 3, 5, (Math.random() - 0.5) * 3);
+        // Push sideways (off whatever it's resting on) with a little hop
+        const a = Math.random() * Math.PI * 2;
+        b.velocity.set(Math.cos(a) * 4, 4, Math.sin(a) * 4);
         b.angularVelocity.set((Math.random() - 0.5) * 12, 0, (Math.random() - 0.5) * 12);
         b.wakeUp();
       }
@@ -601,11 +605,8 @@ export class DiceTable {
       const b = this.dice[i].body;
       const { val } = this.readValue(i);
       const q = this._uprightQuat(val).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6.28));
-      b.position.set(
-        THREE.MathUtils.clamp(b.position.x, -this.hx + 0.7, this.hx - 0.7),
-        DIE / 2,
-        THREE.MathUtils.clamp(b.position.z, -this.hz + 0.7, this.hz - 1.8),
-      );
+      const spot = this._freeSpot(i, b.position.x, b.position.z);
+      b.position.set(spot.x, DIE / 2, spot.z);
       b.quaternion.set(q.x, q.y, q.z, q.w);
     }
 
@@ -618,6 +619,22 @@ export class DiceTable {
       }
     });
     this.onSettled?.(this.values.slice());
+  }
+
+  /** Nearest open spot on the felt (not overlapping another die), searching outward. */
+  _freeSpot(i, x0, z0) {
+    const minX = -this.hx + 0.7, maxX = this.hx - 0.7, minZ = -this.hz + 0.7, maxZ = this.hz - 1.8;
+    const clear = (x, z) => this.dice.every((d, j) => j === i || Math.hypot(d.body.position.x - x, d.body.position.z - z) > 1.25);
+    for (let r = 0; r <= 8; r += 0.35) {
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2;
+        const x = THREE.MathUtils.clamp(x0 + Math.cos(a) * r, minX, maxX);
+        const z = THREE.MathUtils.clamp(z0 + Math.sin(a) * r, minZ, maxZ);
+        if (clear(x, z)) return { x, z };
+        if (r === 0) break;
+      }
+    }
+    return { x: THREE.MathUtils.clamp(x0, minX, maxX), z: THREE.MathUtils.clamp(z0, minZ, maxZ) };
   }
 
   _onPointer(e) {
