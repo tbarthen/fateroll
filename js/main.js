@@ -2,6 +2,9 @@ import { DiceTable } from './dice3d.js';
 import { CATEGORIES, totals, basicBonus } from './rules.js';
 import * as sfx from './audio.js';
 
+// Bump with every release (keep in sync with VERSION in sw.js).
+const APP_VERSION = 4;
+const VERSION_KEY = 'fateroll.version';
 const TURNS = CATEGORIES.length; // 15
 const SAVE_KEY = 'fateroll.game.v2';
 const BEST_KEY = 'fateroll.best.v1';
@@ -373,6 +376,14 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) sfx.
 
 restore();
 render();
+
+// Version label + one-time "updated" notice
+$('app-version').textContent = `Version ${APP_VERSION}`;
+const seenVersion = store.get(VERSION_KEY, null);
+if (seenVersion !== APP_VERSION) {
+  if (seenVersion != null || store.get(BEST_KEY, null) || store.get(SAVE_KEY, null)) setTimeout(() => toast(`Updated to v${APP_VERSION}`), 700);
+  store.set(VERSION_KEY, APP_VERSION);
+}
 
 // Exposed for automated testing
 window.__fateroll = { state, table, totals, basicBonus };
