@@ -33,7 +33,9 @@
       </div>
     </header>
 
-    <main id="table"></main>
+    <div class="players" id="players" hidden></div>
+
+    <main id="table"><div class="toast" id="toast"></div></main>
 
     <div class="status" id="status">Tap Roll to start</div>
 
@@ -50,7 +52,7 @@
 
   <dialog id="dlg-rules">
     <h2>How to play</h2>
-    <p>15 turns. Each turn, roll the five dice up to <b>3 times</b>. Between rolls, tap dice to hold them. Then pick a box on the scorecard; each box is used once. If your dice don't qualify, the box scores 0.</p>
+    <p>15 turns each. Each turn, roll the five dice up to <b>3 times</b>. Between rolls, tap dice to hold them. Then pick a box on the scorecard; each box is used once. If your dice don't qualify, the box scores 0.</p>
     <p>Dice colors: <span class="pip black">1 &amp; 6 black</span>, <span class="pip red">2 &amp; 5 red</span>, <span class="pip green">3 &amp; 4 green</span>.</p>
     <h3>Basic section</h3>
     <p>Aces–Sixes: sum of that number. Bonus: 63–70 → +35, 71–77 → +55, 78+ → +75.</p>
@@ -66,6 +68,7 @@
       <li><b>Yarborough</b> – anything: total of dice</li>
       <li><b>Kismet</b> – five of a kind: total + 50</li>
     </ul>
+    <p>Tip: after scoring, the button becomes <b>Undo last score</b> until the next roll. Pass-and-play for 2–4 players is under ☰ → New game.</p>
     <form method="dialog"><button class="primary">Got it</button></form>
   </dialog>
 
@@ -76,6 +79,23 @@
       <button id="btn-best" class="secondary">High scores</button>
       <form method="dialog"><button class="secondary">Close</button></form>
     </div>
+  </dialog>
+
+  <dialog id="dlg-new">
+    <h2>New game</h2>
+    <label class="field">Players
+      <select id="np-count">
+        <option value="1">1 · solo</option>
+        <option value="2">2 · pass and play</option>
+        <option value="3">3 · pass and play</option>
+        <option value="4">4 · pass and play</option>
+      </select>
+    </label>
+    <div id="np-names" class="names"></div>
+    <form method="dialog">
+      <button class="primary" id="np-start">Start</button>
+      <button class="secondary">Cancel</button>
+    </form>
   </dialog>
 
   <dialog id="dlg-over">

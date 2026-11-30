@@ -32,7 +32,18 @@ function init() {
 
 export function unlock() {
   init();
-  if (ctx && ctx.state === 'suspended') ctx.resume();
+  // iOS reports 'interrupted' after calls/backgrounding; resume anything not running.
+  if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+}
+
+let lastBuzz = 0;
+/** Short haptic tick on hard impacts (Android). */
+export function buzz(impact) {
+  if (!enabled || !navigator.vibrate) return;
+  const now = performance.now();
+  if (now - lastBuzz < 60) return;
+  lastBuzz = now;
+  try { navigator.vibrate(Math.min(18, 6 + impact)); } catch { /* ignore */ }
 }
 
 export function setEnabled(on) {

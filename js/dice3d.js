@@ -139,6 +139,8 @@ export class DiceTable {
     r.toneMappingExposure = 1.05;
     r.outputColorSpace = THREE.SRGBColorSpace;
     this.container.appendChild(r.domElement);
+    r.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault());
+    r.domElement.addEventListener('webglcontextrestored', () => location.reload());
     this.renderer = r;
   }
 
@@ -283,6 +285,7 @@ export class DiceTable {
     const other = e.body === body ? e.target : e.body;
     const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
     const kind = other.userData?.kind;
+    if (v > 4) sfx.buzz(v);
     if (kind === 'die') {
       // Each die-die contact fires on both bodies; only sound it once.
       if (body.userData.index < other.userData.index) sfx.dieOnDie(v / 9);
@@ -399,7 +402,8 @@ export class DiceTable {
   }
 
   readValue(i) {
-    const q = this.dice[i].mesh.quaternion;
+    const bq = this.dice[i].body.quaternion;
+    const q = new THREE.Quaternion(bq.x, bq.y, bq.z, bq.w);
     let best = -2;
     let val = 1;
     const v = new THREE.Vector3();
@@ -451,13 +455,47 @@ export class DiceTable {
     });
   }
 
+  _finishAnims() {
+    for (const a of this.anims) {
+      const b = this.dice[a.i].body;
+      b.position.set(a.p1.x, a.p1.y, a.p1.z);
+      b.quaternion.set(a.q1.x, a.q1.y, a.q1.z, a.q1.w);
+      b.type = CANNON.Body.STATIC;
+      this.dice[a.i].ring.visible = this.held[a.i];
+    }
+    this.anims = [];
+  }
+
+  /** Show specific values laid out on the table (used when resuming a saved game). */
+  showValues(values, held = []) {
+    this._finishAnims();
+    this.dice.forEach((d, i) => {
+      const isHeld = !!held[i];
+      this.held[i] = isHeld;
+      const p = isHeld ? this._holdSlot(i) : new THREE.Vector3((i - (NUM_DICE - 1) / 2) * 1.3, DIE / 2, -0.6 + (i % 2) * 0.5);
+      const q = this._uprightQuat(values[i]);
+      if (!isHeld) q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - 0.5) * 0.8));
+      d.body.type = CANNON.Body.STATIC;
+      d.body.position.set(p.x, DIE / 2, p.z);
+      d.body.quaternion.set(q.x, q.y, q.z, q.w);
+      d.body.velocity.setZero();
+      d.body.angularVelocity.setZero();
+      d.mesh.visible = true;
+      d.ring.visible = isHeld;
+    });
+    this.values = values.slice();
+    this.dirty = true;
+  }
+
   /** Roll all un-held dice. Resolves via onSettled(values). */
   roll() {
     if (this.rolling) return false;
     const toRoll = this.dice.map((_, i) => i).filter((i) => !this.held[i]);
     if (!toRoll.length) return false;
+    this._finishAnims();
     this.rolling = true;
     this._rollStart = 0;
+    this._simTime = 0;
     sfx.rattle(toRoll.length);
 
     // Held dice become static obstacles in the hold row
@@ -504,6 +542,7 @@ export class DiceTable {
       d.mesh.visible = true;
     });
     this._rollStart = performance.now();
+    this._simTime = 0;
     this._calm = 0;
     this._nudges = 0;
   }
@@ -514,7 +553,7 @@ export class DiceTable {
       const b = d.body;
       return b.velocity.lengthSquared() > 0.004 || b.angularVelocity.lengthSquared() > 0.01;
     });
-    const elapsed = performance.now() - this._rollStart;
+    const elapsed = this._simTime * 1000; // simulated ms, pauses with the app
     if (moving && elapsed < 7000) {
       this._calm = 0;
       return;
@@ -543,6 +582,18 @@ export class DiceTable {
         b.wakeUp();
       }
       return;
+    }
+
+    for (const i of cocked) {
+      const b = this.dice[i].body;
+      const { val } = this.readValue(i);
+      const q = this._uprightQuat(val).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6.28));
+      b.position.set(
+        THREE.MathUtils.clamp(b.position.x, -this.hx + 0.7, this.hx - 0.7),
+        DIE / 2,
+        THREE.MathUtils.clamp(b.position.z, -this.hz + 0.7, this.hz - 1.8),
+      );
+      b.quaternion.set(q.x, q.y, q.z, q.w);
     }
 
     this.rolling = false;
@@ -616,6 +667,7 @@ export class DiceTable {
       while (this._acc >= step && n < 8) {
         this.world.step(step);
         this._acc -= step;
+        if (this._rollStart) this._simTime += step;
         n++;
       }
       if (this._rollStart) this._checkSettled();

@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION whenever files change.
-const VERSION = 'fateroll-v1';
+const VERSION = 'fateroll-v3';
 const FILES = [
   './',
   './index.html',
@@ -30,21 +30,21 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Network-first for the page (so updates arrive), cache-first for everything else.
+// Network-first for everything (so updates always arrive), falling back to cache offline.
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET') return;
-  if (req.mode === 'navigate') {
-    e.respondWith(
-      fetch(req)
-        .then((res) => {
+  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  // Give up on a slow network after 4s and serve the cached copy instead.
+  const net = Promise.race([fetch(req), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000))]);
+  e.respondWith(
+    net
+      .then((res) => {
+        if (res.ok) {
           const copy = res.clone();
-          caches.open(VERSION).then((c) => c.put('./index.html', copy));
-          return res;
-        })
-        .catch(() => caches.match('./index.html')),
-    );
-    return;
-  }
-  e.respondWith(caches.match(req).then((hit) => hit || fetch(req)));
+          caches.open(VERSION).then((c) => c.put(req.mode === 'navigate' ? './index.html' : req, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(req.mode === 'navigate' ? './index.html' : req, { ignoreSearch: true }).then((hit) => hit || fetch(req))),
+  );
 });
