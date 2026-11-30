@@ -101,3 +101,8 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
 #dlg-new { width: min(380px, calc(100vw - 32px)); }
 
 .version { text-align: center; color: var(--muted); font-size: 12px; margin-top: 12px; }
+
+.field + .field { margin-top: 10px; }
+.row:disabled:not(.used) { opacity: 0.35; }
+.mode-h { color: var(--gold); margin-top: 4px !important; }
+[hidden] { display: none !important; }

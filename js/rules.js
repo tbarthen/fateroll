@@ -1,5 +1,6 @@
-// Kismet scoring rules (original rules).
-// Dice colors: 1 & 6 = black, 2 & 5 = red, 3 & 4 = green.
+// Scoring rules for each game mode.
+// Kismet: original rules with colored dice (1 & 6 black, 2 & 5 red, 3 & 4 green).
+// Classic: the common 13-box five-of-a-kind game with bonus 5-of-a-kinds and joker rules.
 
 export const COLOR_OF = { 1: 'black', 2: 'red', 3: 'green', 4: 'green', 5: 'red', 6: 'black' };
 
@@ -10,57 +11,51 @@ const counts = (d) => {
   return c;
 };
 const sortedCounts = (d) => Object.values(counts(d)).sort((a, b) => b - a);
-
-function isFullHouse(d) {
+const isFullHouse = (d) => {
   const c = sortedCounts(d);
   return c[0] === 3 && c[1] === 2;
-}
+};
+const isFiveKind = (d) => sortedCounts(d)[0] === 5;
+const oneColor = (d) => new Set(d.map((v) => COLOR_OF[v])).size === 1;
+const hasRun = (d, len) => {
+  const s = new Set(d);
+  for (let start = 1; start + len - 1 <= 6; start++) {
+    let ok = true;
+    for (let v = start; v < start + len; v++) if (!s.has(v)) ok = false;
+    if (ok) return true;
+  }
+  return false;
+};
+const upper = (n, name) => ({ id: ['', 'aces', 'deuces', 'treys', 'fours', 'fives', 'sixes'][n], name, section: 'basic', face: n, hint: `Sum of ${n}s`, score: (d) => d.filter((v) => v === n).length * n });
 
-export const CATEGORIES = [
-  // Basic section
-  { id: 'aces', name: 'Aces', section: 'basic', hint: 'Sum of 1s', score: (d) => d.filter((v) => v === 1).length * 1 },
-  { id: 'deuces', name: 'Deuces', section: 'basic', hint: 'Sum of 2s', score: (d) => d.filter((v) => v === 2).length * 2 },
-  { id: 'treys', name: 'Treys', section: 'basic', hint: 'Sum of 3s', score: (d) => d.filter((v) => v === 3).length * 3 },
-  { id: 'fours', name: 'Fours', section: 'basic', hint: 'Sum of 4s', score: (d) => d.filter((v) => v === 4).length * 4 },
-  { id: 'fives', name: 'Fives', section: 'basic', hint: 'Sum of 5s', score: (d) => d.filter((v) => v === 5).length * 5 },
-  { id: 'sixes', name: 'Sixes', section: 'basic', hint: 'Sum of 6s', score: (d) => d.filter((v) => v === 6).length * 6 },
-  // Kismet section
+// ---------------- Kismet ----------------
+const KISMET_CATS = [
+  upper(1, 'Aces'), upper(2, 'Deuces'), upper(3, 'Treys'), upper(4, 'Fours'), upper(5, 'Fives'), upper(6, 'Sixes'),
   {
-    id: 'twoPairSameColor', name: '2 Pair Same Color', section: 'kismet', hint: 'Total of dice',
+    id: 'twoPairSameColor', name: '2 Pair Same Color', section: 'lower', hint: 'Total of dice',
     score: (d) => {
       // Two distinct pairs (or four of a kind) where both pairs share a color.
-      const c = counts(d);
       const pairs = [];
-      for (const [v, n] of Object.entries(c)) {
+      for (const [v, n] of Object.entries(counts(d))) {
         if (n >= 4) pairs.push(+v, +v);
         else if (n >= 2) pairs.push(+v);
       }
       for (let i = 0; i < pairs.length; i++)
-        for (let j = i + 1; j < pairs.length; j++)
-          if (COLOR_OF[pairs[i]] === COLOR_OF[pairs[j]]) return sum(d);
+        for (let j = i + 1; j < pairs.length; j++) if (COLOR_OF[pairs[i]] === COLOR_OF[pairs[j]]) return sum(d);
       return 0;
     },
   },
-  { id: 'threeKind', name: '3 of a Kind', section: 'kismet', hint: 'Total of dice', score: (d) => (sortedCounts(d)[0] >= 3 ? sum(d) : 0) },
-  {
-    id: 'straight', name: 'Straight', section: 'kismet', hint: '30 points',
-    score: (d) => {
-      const s = [...new Set(d)].sort().join('');
-      return s === '12345' || s === '23456' ? 30 : 0;
-    },
-  },
-  { id: 'flush', name: 'Flush', section: 'kismet', hint: 'All same color · 35', score: (d) => (new Set(d.map((v) => COLOR_OF[v])).size === 1 ? 35 : 0) },
-  { id: 'fullHouse', name: 'Full House', section: 'kismet', hint: 'Total + 15', score: (d) => (isFullHouse(d) ? sum(d) + 15 : 0) },
-  {
-    id: 'fullHouseSameColor', name: 'Full House Same Color', section: 'kismet', hint: 'Total + 20',
-    score: (d) => (isFullHouse(d) && new Set(d.map((v) => COLOR_OF[v])).size === 1 ? sum(d) + 20 : 0),
-  },
-  { id: 'fourKind', name: '4 of a Kind', section: 'kismet', hint: 'Total + 25', score: (d) => (sortedCounts(d)[0] >= 4 ? sum(d) + 25 : 0) },
-  { id: 'yarborough', name: 'Yarborough', section: 'kismet', hint: 'Total of dice', score: (d) => sum(d) },
-  { id: 'kismet', name: 'Kismet', section: 'kismet', hint: '5 of a kind · Total + 50', score: (d) => (sortedCounts(d)[0] === 5 ? sum(d) + 50 : 0) },
+  { id: 'threeKind', name: '3 of a Kind', section: 'lower', hint: 'Total of dice', score: (d) => (sortedCounts(d)[0] >= 3 ? sum(d) : 0) },
+  { id: 'straight', name: 'Straight', section: 'lower', hint: '30 points', score: (d) => (hasRun(d, 5) ? 30 : 0) },
+  { id: 'flush', name: 'Flush', section: 'lower', hint: 'All same color · 35', score: (d) => (oneColor(d) ? 35 : 0) },
+  { id: 'fullHouse', name: 'Full House', section: 'lower', hint: 'Total + 15', score: (d) => (isFullHouse(d) ? sum(d) + 15 : 0) },
+  { id: 'fullHouseSameColor', name: 'Full House Same Color', section: 'lower', hint: 'Total + 20', score: (d) => (isFullHouse(d) && oneColor(d) ? sum(d) + 20 : 0) },
+  { id: 'fourKind', name: '4 of a Kind', section: 'lower', hint: 'Total + 25', score: (d) => (sortedCounts(d)[0] >= 4 ? sum(d) + 25 : 0) },
+  { id: 'yarborough', name: 'Yarborough', section: 'lower', hint: 'Total of dice', score: (d) => sum(d) },
+  { id: 'kismet', name: 'Kismet', section: 'lower', hint: '5 of a kind · Total + 50', score: (d) => (isFiveKind(d) ? sum(d) + 50 : 0) },
 ];
 
-// Basic section bonus: 63–70 → 35, 71–77 → 55, 78+ → 75.
+// Kismet basic bonus: 63–70 → 35, 71–77 → 55, 78+ → 75.
 export function basicBonus(basicTotal) {
   if (basicTotal >= 78) return 75;
   if (basicTotal >= 71) return 55;
@@ -68,15 +63,73 @@ export function basicBonus(basicTotal) {
   return 0;
 }
 
-export function totals(scores) {
-  let basic = 0;
-  let kismet = 0;
-  for (const c of CATEGORIES) {
-    const v = scores[c.id];
-    if (v == null) continue;
-    if (c.section === 'basic') basic += v;
-    else kismet += v;
-  }
-  const bonus = basicBonus(basic);
-  return { basic, bonus, kismet, grand: basic + bonus + kismet };
+// ---------------- Classic ----------------
+const CLASSIC_CATS = [
+  upper(1, 'Ones'), upper(2, 'Twos'), upper(3, 'Threes'), upper(4, 'Fours'), upper(5, 'Fives'), upper(6, 'Sixes'),
+  { id: 'threeKind', name: '3 of a Kind', section: 'lower', hint: 'Total of dice', score: (d) => (sortedCounts(d)[0] >= 3 ? sum(d) : 0) },
+  { id: 'fourKind', name: '4 of a Kind', section: 'lower', hint: 'Total of dice', score: (d) => (sortedCounts(d)[0] >= 4 ? sum(d) : 0) },
+  { id: 'fullHouse', name: 'Full House', section: 'lower', hint: '25 points', score: (d, joker) => (joker || isFullHouse(d) ? 25 : 0) },
+  { id: 'smallStraight', name: 'Small Straight', section: 'lower', hint: '4 in a row · 30', score: (d, joker) => (joker || hasRun(d, 4) ? 30 : 0) },
+  { id: 'largeStraight', name: 'Large Straight', section: 'lower', hint: '5 in a row · 40', score: (d, joker) => (joker || hasRun(d, 5) ? 40 : 0) },
+  { id: 'fiveKind', name: '5 of a Kind', section: 'lower', hint: '50 points', score: (d) => (isFiveKind(d) ? 50 : 0) },
+  { id: 'chance', name: 'Chance', section: 'lower', hint: 'Total of dice', score: (d) => sum(d) },
+];
+
+function makeMode(def) {
+  const byId = Object.fromEntries(def.categories.map((c) => [c.id, c]));
+  return {
+    ...def,
+    ids: new Set(def.categories.map((c) => c.id)),
+    cat: (id) => byId[id],
+    /** Joker applies when a 5-of-a-kind is rolled after the 5-of-a-kind box is already filled. */
+    jokerActive(d, scores) {
+      return !!def.joker && isFiveKind(d) && scores[def.joker] != null;
+    },
+    /** Boxes the player may use for these dice (forced-joker rules), or null for any open box. */
+    allowed(d, scores) {
+      if (!this.jokerActive(d, scores)) return null;
+      const upperId = def.categories.find((c) => c.face === d[0]).id;
+      if (scores[upperId] == null) return new Set([upperId]);
+      const lowerOpen = def.categories.filter((c) => c.section === 'lower' && scores[c.id] == null).map((c) => c.id);
+      if (lowerOpen.length) return new Set(lowerOpen);
+      return null; // only upper boxes left; any of them (scoring 0)
+    },
+    scoreOf(id, d, scores) {
+      return byId[id].score(d, this.jokerActive(d, scores));
+    },
+    /** Extra bonus earned by scoring these dice (classic: +100 per extra 5-of-a-kind). */
+    extraFor(d, scores) {
+      return def.joker && isFiveKind(d) && scores[def.joker] === 50 ? 100 : 0;
+    },
+    totals(scores, extra = 0) {
+      let basic = 0;
+      let lower = 0;
+      for (const c of def.categories) {
+        const v = scores[c.id];
+        if (v == null) continue;
+        if (c.section === 'basic') basic += v;
+        else lower += v;
+      }
+      const bonus = def.bonus(basic);
+      return { basic, bonus, lower, extra, grand: basic + bonus + lower + extra };
+    },
+  };
 }
+
+export const MODES = {
+  kismet: makeMode({
+    id: 'kismet', label: 'Kismet', turns: 15, colored: true, categories: KISMET_CATS,
+    basicLabel: 'Basic', lowerLabel: 'Kismet', bonus: basicBonus, bonusTarget: 63,
+  }),
+  classic: makeMode({
+    id: 'classic', label: 'Classic', turns: 13, colored: false, categories: CLASSIC_CATS,
+    basicLabel: 'Upper', lowerLabel: 'Lower', bonus: (b) => (b >= 63 ? 35 : 0), bonusTarget: 63, joker: 'fiveKind',
+  }),
+};
+
+// Back-compat exports (Kismet)
+export const CATEGORIES = KISMET_CATS;
+export const totals = (scores) => {
+  const t = MODES.kismet.totals(scores);
+  return { ...t, kismet: t.lower };
+};

@@ -52,6 +52,8 @@
 
   <dialog id="dlg-rules">
     <h2>How to play</h2>
+    <div id="rules-kismet">
+    <h3 class="mode-h">Kismet rules</h3>
     <p>15 turns each. Each turn, roll the five dice up to <b>3 times</b>. Between rolls, tap dice to hold them. Then pick a box on the scorecard; each box is used once. If your dice don't qualify, the box scores 0.</p>
     <p>Dice colors: <span class="pip black">1 &amp; 6 black</span>, <span class="pip red">2 &amp; 5 red</span>, <span class="pip green">3 &amp; 4 green</span>.</p>
     <h3>Basic section</h3>
@@ -68,6 +70,25 @@
       <li><b>Yarborough</b> – anything: total of dice</li>
       <li><b>Kismet</b> – five of a kind: total + 50</li>
     </ul>
+    </div>
+    <div id="rules-classic" hidden>
+    <h3 class="mode-h">Classic rules</h3>
+    <p>13 turns each. Each turn, roll the five dice up to <b>3 times</b>, tapping dice to hold them between rolls. Then pick a box; each box is used once. If your dice don't qualify, the box scores 0.</p>
+    <h3>Upper section</h3>
+    <p>Ones–Sixes: sum of that number. Bonus: <b>+35</b> if the upper section totals 63 or more.</p>
+    <h3>Lower section</h3>
+    <ul>
+      <li><b>3 of a Kind</b> / <b>4 of a Kind</b> – total of dice</li>
+      <li><b>Full House</b> – 25</li>
+      <li><b>Small Straight</b> – four in a row: 30</li>
+      <li><b>Large Straight</b> – five in a row: 40</li>
+      <li><b>5 of a Kind</b> – 50</li>
+      <li><b>Chance</b> – anything: total of dice</li>
+    </ul>
+    <h3>Extra 5 of a kinds</h3>
+    <p>If you already scored 50 in 5 of a Kind, each extra one earns <b>+100</b>. Joker rule (whether that box holds 50 or 0): you must use the matching upper box if it's open; otherwise any open lower box, where Full House and Straights score full value; otherwise any upper box for 0.</p>
+    </div>
+    <p>Switch between Kismet and Classic rules under ☰ → New game.</p>
     <p>Tip: after scoring, the button becomes <b>Undo last score</b> until the next roll. Pass-and-play for 2–4 players is under ☰ → New game.</p>
     <form method="dialog"><button class="primary">Got it</button></form>
   </dialog>
@@ -84,6 +105,12 @@
 
   <dialog id="dlg-new">
     <h2>New game</h2>
+    <label class="field">Rules
+      <select id="np-mode">
+        <option value="kismet">Kismet · colored dice, 15 turns</option>
+        <option value="classic">Classic · 5 of a kind, 13 turns</option>
+      </select>
+    </label>
     <label class="field">Players
       <select id="np-count">
         <option value="1">1 · solo</option>
@@ -108,7 +135,7 @@
   </dialog>
 
   <dialog id="dlg-best">
-    <h2>High scores</h2>
+    <h2 id="best-title">High scores</h2>
     <ol id="best-list" class="best"></ol>
     <form method="dialog"><button class="primary">Close</button></form>
   </dialog>

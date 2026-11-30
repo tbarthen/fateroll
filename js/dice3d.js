@@ -27,7 +27,7 @@ const PIP_LAYOUT = {
   6: [[0.27, 0.25], [0.73, 0.25], [0.27, 0.5], [0.73, 0.5], [0.27, 0.75], [0.73, 0.75]],
 };
 
-function faceCanvas(value, bump) {
+function faceCanvas(value, bump, colored = true) {
   const S = 256;
   const c = document.createElement('canvas');
   c.width = c.height = S;
@@ -43,7 +43,7 @@ function faceCanvas(value, bump) {
     g.fillRect(0, 0, S, S);
   }
   const r = value === 1 ? S * 0.11 : S * 0.085;
-  const col = PIP_COLORS[COLOR_OF[value]];
+  const col = colored ? PIP_COLORS[COLOR_OF[value]] : PIP_COLORS.black;
   for (const [x, y] of PIP_LAYOUT[value]) {
     const cx = x * S;
     const cy = y * S;
@@ -382,6 +382,19 @@ export class DiceTable {
   _holdSlot(i) {
     const spacing = Math.min(1.4, (this.hx * 2 - 0.4) / NUM_DICE);
     return new THREE.Vector3((i - (NUM_DICE - 1) / 2) * spacing, DIE / 2, this.hz - 0.75);
+  }
+
+  /** Colored pips (Kismet) or all-black pips (Classic). */
+  setColored(colored) {
+    if (this.colored === colored) return;
+    this.colored = colored;
+    for (const d of this.dice) {
+      d.mesh.material.forEach((m, k) => {
+        m.map.image = faceCanvas(FACE_VALUES[k], false, colored);
+        m.map.needsUpdate = true;
+      });
+    }
+    this.dirty = true;
   }
 
   /** Lay dice in a neat row (start of game). */
