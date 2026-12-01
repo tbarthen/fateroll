@@ -16,6 +16,8 @@ const FACE_AXES = [
   new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
   new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1),
 ];
+// A die counts as lying flat when its top face is within ~10° of level.
+const FLAT = 0.985;
 const PIP_COLORS = { black: '#101010', red: '#a50d17', green: '#06602c' };
 
 const PIP_LAYOUT = {
@@ -589,8 +591,8 @@ export class DiceTable {
     this.dice.forEach((d, i) => {
       if (this.held[i]) return;
       const p = d.body.position;
-      const tipped = this.readValue(i).tilt < 0.94;
-      const stacked = p.y > DIE * 0.75;
+      const tipped = this.readValue(i).tilt < FLAT;
+      const stacked = p.y > DIE / 2 + 0.06; // leaning on, or sitting on, another die
       const escaped = Math.abs(p.x) > this.hx || Math.abs(p.z) > this.hz || p.y < 0;
       if (tipped || stacked || escaped) cocked.push(i);
     });
@@ -651,8 +653,8 @@ export class DiceTable {
         v.copy(a).applyQuaternion(q);
         if (v.y > best) { best = v.y; bestAxis = v.clone(); }
       }
-      const stacked = b.position.y > DIE * 0.75;
-      if (best < 0.94) {
+      const stacked = b.position.y > DIE / 2 + 0.06;
+      if (best < FLAT) {
         // Leaning: spin about the horizontal axis that brings that face up, and let it fall.
         const axis = new THREE.Vector3().crossVectors(bestAxis, up);
         if (axis.lengthSq() < 1e-6) return;

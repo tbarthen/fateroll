@@ -106,3 +106,7 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
 .row:disabled:not(.used) { opacity: 0.35; }
 .mode-h { color: var(--gold); margin-top: 4px !important; }
 [hidden] { display: none !important; }
+
+.counted { display: inline-flex; gap: 2px; margin-right: 8px; vertical-align: -3px; }
+.cd { font-size: 20px; line-height: 1; color: var(--text); }
+.cd.h { color: var(--gold); }

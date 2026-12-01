@@ -3,7 +3,7 @@ import { MODES } from './rules.js';
 import * as sfx from './audio.js';
 
 // Bump with every release (keep in sync with VERSION in sw.js).
-const APP_VERSION = 9;
+const APP_VERSION = 10;
 const VERSION_KEY = 'fateroll.version';
 const MODE_KEY = 'fateroll.mode.v1';
 const SAVE_KEY = 'fateroll.game.v2';
@@ -43,7 +43,7 @@ const table = new DiceTable($('table'), {
     render();
   },
   onDieTap: (i) => {
-    if (state.rolling || !state.dice || state.rollsLeft === 0 || isOver()) return;
+    if (state.rolling || !state.dice || isOver()) return;
     sfx.unlock();
     table.setHeld(i, !table.held[i]);
     try { navigator.vibrate?.(10); } catch { /* ignore */ }
@@ -192,9 +192,13 @@ function render() {
   else if (state.rolling) msg = who + 'Rolling…';
   else if (!state.dice) msg = who + (turnNumber() === 1 && !multi() ? `${m.label} rules · tap <b>Roll</b> to start` : 'Tap <b>Roll</b> for your turn');
   else if (allowed) msg = who + 'Joker! Score it in a highlighted box';
-  else if (state.rollsLeft > 0) msg = who + 'Tap dice to hold · roll again or pick a box';
-  else msg = who + 'No rolls left · pick a box';
-  $('status').innerHTML = msg;
+  else if (state.rollsLeft > 0) msg = who + 'Hold dice · roll or pick a box';
+  else msg = who + 'Last roll · pick a box';
+  // Show the values the game counted, so what you see always matches the score.
+  const counted = state.dice && !state.rolling
+    ? `<span class="counted">${state.dice.map((v, i) => `<span class="cd${table.held[i] ? ' h' : ''}">${'⚀⚁⚂⚃⚄⚅'[v - 1]}</span>`).join('')}</span>`
+    : '';
+  $('status').innerHTML = counted + msg;
 }
 
 // ---------- Celebration ----------
