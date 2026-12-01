@@ -229,8 +229,8 @@ export class DiceTable {
     this.floorMat = new CANNON.Material('floor');
     this.wallMat = new CANNON.Material('wall');
     world.addContactMaterial(new CANNON.ContactMaterial(this.floorMat, this.diceMat, { friction: 0.32, restitution: 0.32 }));
-    world.addContactMaterial(new CANNON.ContactMaterial(this.wallMat, this.diceMat, { friction: 0.1, restitution: 0.55 }));
-    world.addContactMaterial(new CANNON.ContactMaterial(this.diceMat, this.diceMat, { friction: 0.12, restitution: 0.5 }));
+    world.addContactMaterial(new CANNON.ContactMaterial(this.wallMat, this.diceMat, { friction: 0.02, restitution: 0.55 }));
+    world.addContactMaterial(new CANNON.ContactMaterial(this.diceMat, this.diceMat, { friction: 0.04, restitution: 0.5 }));
 
     const floor = new CANNON.Body({ mass: 0, material: this.floorMat });
     floor.addShape(new CANNON.Plane());
@@ -624,107 +624,155 @@ export class DiceTable {
   }
 
   /**
-   * Runs every frame during a roll. As soon as an individual die comes (nearly) to rest
-   * balanced on an edge or on top of another die, tip it over the way a real die would
-   * fall: roll toward its nearest face, or slide off the die underneath. No waiting.
+   * Runs every frame during a roll. When a die comes to rest propped on an edge or
+   * sitting on another die, let it fall over the way gravity would: it pivots on its
+   * bottom edge and drops flat, accelerating as it goes. No impulses, no hopping.
    */
   _topple() {
-    const up = new THREE.Vector3(0, 1, 0);
-    const v = new THREE.Vector3();
     const now = this._simTime;
     this.dice.forEach((d, i) => {
       if (this.held[i] || !d.mesh.visible) return;
+      if (this.slides.some((sl) => sl.i === i)) return;
       const b = d.body;
-      // Only once the die has actually come to rest for a moment (not at the top of a bounce).
-      if (b.velocity.lengthSquared() > 0.6 * 0.6 || b.angularVelocity.lengthSquared() > 1.2 * 1.2) {
+      if (b.velocity.lengthSquared() > 0.5 * 0.5 || b.angularVelocity.lengthSquared() > 1.0) {
         d._slowSince = null;
         return;
       }
       if (d._slowSince == null || now < d._slowSince) d._slowSince = now;
-      if (now - d._slowSince < 0.1) return;
-      if (d._lastTopple != null && now >= d._lastTopple && now - d._lastTopple < 0.18) return;
-      if (this.slides.some((sl) => sl.i === i)) return;
-      const bq = b.quaternion;
-      const q = new THREE.Quaternion(bq.x, bq.y, bq.z, bq.w);
-      // Face pointing most upward
-      let best = -2;
-      let bestAxis = null;
-      for (const a of FACE_AXES) {
-        v.copy(a).applyQuaternion(q);
-        if (v.y > best) { best = v.y; bestAxis = v.clone(); }
-      }
-      const stacked = b.position.y > DIE / 2 + 0.06;
-      if (best < FLAT) {
-        // Leaning: spin about the horizontal axis that brings that face up, and let it fall.
-        const axis = new THREE.Vector3().crossVectors(bestAxis, up);
-        if (axis.lengthSq() < 1e-6) return;
-        axis.normalize().multiplyScalar(4.5);
-        b.angularVelocity.set(axis.x, axis.y, axis.z);
-        // Drift the bottom outward a touch so it doesn't just rock back
-        b.velocity.set(-bestAxis.x * 0.8, 0.4, -bestAxis.z * 0.8);
-        d._lastTopple = now;
-        b.wakeUp();
-      } else if (stacked) {
-        // Flat on top of another die: slide off it, away from the die below.
-        let dx = 0;
-        let dz = 0;
-        let below = null;
-        this.dice.forEach((o, j) => {
-          if (j === i) return;
-          const p = o.body.position;
-          const hd = Math.hypot(p.x - b.position.x, p.z - b.position.z);
-          if (p.y < b.position.y - 0.4 && hd < 1.2 && (!below || hd < below.hd)) below = { p, hd };
-        });
-        if (below && below.hd > 0.05) {
-          dx = b.position.x - below.p.x;
-          dz = b.position.z - below.p.z;
-        } else {
-          const a = Math.random() * Math.PI * 2;
-          dx = Math.cos(a);
-          dz = Math.sin(a);
-        }
-        const len = Math.hypot(dx, dz) || 1;
-        this._slideOff(i, dx / len, dz / len);
-        d._lastTopple = now;
-      }
+      if (now - d._slowSince < 0.05) return;
+      const q = new THREE.Quaternion(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
+      const ups = FACE_AXES.map((a) => a.clone().applyQuaternion(q));
+      const best = Math.max(...ups.map((u) => u.y));
+      const onTop = b.position.y > DIE / 2 + 0.06;
+      if (best < FLAT && !onTop) this._fallFlat(i, q, ups);
+      else if (onTop) this._fallOffDie(i, q);
     });
   }
 
-  /** Tumble a die off the die it's sitting on: a quarter-turn roll down onto the felt. */
-  _slideOff(i, ux, uz) {
+  /** Corners of die i in world space. */
+  _corners(i, q) {
+    const p = this.dice[i].body.position;
+    const out = [];
+    for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) for (const z of [-0.5, 0.5])
+      out.push(new THREE.Vector3(x, y, z).multiplyScalar(DIE).applyQuaternion(q).add(new THREE.Vector3(p.x, p.y, p.z)));
+    return out;
+  }
+
+  _spotClear(i, x, z) {
+    if (Math.abs(x) > this.hx - 0.5 || Math.abs(z) > this.hz - 0.5) return false;
+    return this.dice.every((o, j) => j === i || !o.mesh.visible || Math.hypot(o.body.position.x - x, o.body.position.z - z) > 1.02);
+  }
+
+  /** Die propped on an edge: pivot it about its lowest edge onto the nearest clear face. */
+  _fallFlat(i, q, ups) {
     const b = this.dice[i].body;
-    const p0 = new THREE.Vector3(b.position.x, b.position.y, b.position.z);
-    const spot = this._freeSpot(i, p0.x + ux * 1.15, p0.z + uz * 1.15);
-    const q0 = new THREE.Quaternion(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
-    // Roll forward 90° about the axis perpendicular to travel
-    const axis = new THREE.Vector3(uz, 0, -ux).normalize();
-    const q1 = new THREE.Quaternion().setFromAxisAngle(axis, Math.PI / 2).multiply(q0);
+    const c0 = new THREE.Vector3(b.position.x, b.position.y, b.position.z);
+    const corners = this._corners(i, q);
+    const upV = new THREE.Vector3(0, 1, 0);
+    // Candidate faces to land on, most-upright first
+    const cands = ups.map((u, k) => ({ u, k })).filter((c) => c.u.y > 0.05).sort((a, b2) => b2.u.y - a.u.y);
+    let plan = null;
+    for (const { u } of cands) {
+      // Pivot: the two lowest corners of the face that will end up on the bottom (-u).
+      const bottom = corners.filter((c) => c.clone().sub(c0).dot(u) < 0).sort((a, b2) => a.y - b2.y).slice(0, 2);
+      const P = bottom[0].clone().add(bottom[1]).multiplyScalar(0.5);
+      P.y = Math.max(0, P.y);
+      const axis = new THREE.Vector3().crossVectors(u, upV);
+      if (axis.lengthSq() < 1e-8) continue;
+      axis.normalize();
+      const angle = Math.acos(Math.min(1, u.y));
+      const c1 = c0.clone().sub(P).applyAxisAngle(axis, angle).add(P);
+      const option = { P, axis, angle, c1 };
+      if (!plan) plan = option;
+      if (this._spotClear(i, c1.x, c1.z)) { plan = option; break; }
+    }
+    if (!plan) return;
     b.type = CANNON.Body.KINEMATIC;
     b.velocity.setZero();
     b.angularVelocity.setZero();
-    this.slides.push({ i, t: 0, dur: 0.32, p0, p1: new THREE.Vector3(spot.x, DIE / 2, spot.z), q0, q1, ux, uz });
+    // Time to fall under gravity grows with how far it has to rotate
+    const dur = 0.1 + 0.22 * Math.sqrt(plan.angle / (Math.PI / 4));
+    this.slides.push({ kind: 'pivot', i, t: 0, dur, c0, q0: q.clone(), ...plan });
+  }
+
+  /** Die sitting on another die: tip over the lower die's edge and drop to the felt. */
+  _fallOffDie(i, q) {
+    const b = this.dice[i].body;
+    let below = null;
+    this.dice.forEach((o, j) => {
+      if (j === i) return;
+      const p = o.body.position;
+      const hd = Math.hypot(p.x - b.position.x, p.z - b.position.z);
+      if (p.y < b.position.y - 0.3 && hd < 1.3 && (!below || hd < below.hd)) below = { p, hd };
+    });
+    // Fall toward the side it overhangs, or the most open side.
+    let dirs = [];
+    if (below && below.hd > 0.05) dirs.push(Math.atan2(b.position.z - below.p.z, b.position.x - below.p.x));
+    for (let k = 0; k < 8; k++) dirs.push((k / 8) * Math.PI * 2);
+    let ux = 1;
+    let uz = 0;
+    let spot = null;
+    for (const a of dirs) {
+      const x = b.position.x + Math.cos(a) * 1.1;
+      const z = b.position.z + Math.sin(a) * 1.1;
+      if (this._spotClear(i, x, z)) { ux = Math.cos(a); uz = Math.sin(a); spot = { x, z }; break; }
+    }
+    if (!spot) {
+      spot = this._freeSpot(i, b.position.x + 1.1, b.position.z);
+      const l = Math.hypot(spot.x - b.position.x, spot.z - b.position.z) || 1;
+      ux = (spot.x - b.position.x) / l;
+      uz = (spot.z - b.position.z) / l;
+    }
+    const axis = new THREE.Vector3(uz, 0, -ux).normalize();
+    const q1 = new THREE.Quaternion().setFromAxisAngle(axis, Math.PI / 2).multiply(q);
+    b.type = CANNON.Body.KINEMATIC;
+    b.velocity.setZero();
+    b.angularVelocity.setZero();
+    const c0 = new THREE.Vector3(b.position.x, b.position.y, b.position.z);
+    this.slides.push({ kind: 'off', i, t: 0, dur: 0.34, c0, c1: new THREE.Vector3(spot.x, DIE / 2, spot.z), q0: q.clone(), q1 });
   }
 
   _stepSlides(dt) {
     this.slides = this.slides.filter((sl) => {
       sl.t += dt;
       const k = Math.min(1, sl.t / sl.dur);
+      const e = k * k; // accelerating, like falling
       const b = this.dice[sl.i].body;
-      const x = sl.p0.x + (sl.p1.x - sl.p0.x) * k;
-      const z = sl.p0.z + (sl.p1.z - sl.p0.z) * k;
-      // Small lift as it tips over the edge, then a gravity-like drop
-      const y = sl.p0.y + 0.18 * Math.sin(Math.min(1, k * 2) * Math.PI) * (k < 0.5 ? 1 : 0) - (sl.p0.y - sl.p1.y) * k * k;
-      b.position.set(x, Math.max(DIE / 2, y), z);
-      const q = new THREE.Quaternion().slerpQuaternions(sl.q0, sl.q1, k);
+      let pos;
+      let q;
+      if (sl.kind === 'pivot') {
+        const a = sl.angle * e;
+        pos = sl.c0.clone().sub(sl.P).applyAxisAngle(sl.axis, a).add(sl.P);
+        q = new THREE.Quaternion().setFromAxisAngle(sl.axis, a).multiply(sl.q0);
+      } else {
+        // Over the edge first (horizontal), then the drop catches up
+        const h = Math.min(1, k * 1.6);
+        pos = new THREE.Vector3(
+          sl.c0.x + (sl.c1.x - sl.c0.x) * (1 - (1 - h) * (1 - h)),
+          sl.c0.y + (sl.c1.y - sl.c0.y) * e,
+          sl.c0.z + (sl.c1.z - sl.c0.z) * (1 - (1 - h) * (1 - h)),
+        );
+        q = new THREE.Quaternion().slerpQuaternions(sl.q0, sl.q1, e);
+      }
+      b.position.set(pos.x, Math.max(DIE / 2, pos.y), pos.z);
       b.quaternion.set(q.x, q.y, q.z, q.w);
       if (k >= 1) {
+        // Land square on the felt and stay put (tiny correction so it's exactly flat).
+        let upAxis = null;
+        for (const ax of FACE_AXES) {
+          const w = ax.clone().applyQuaternion(q);
+          if (!upAxis || w.y > upAxis.y) upAxis = w;
+        }
+        const fq = new THREE.Quaternion().setFromUnitVectors(upAxis.normalize(), new THREE.Vector3(0, 1, 0)).multiply(q);
+        b.quaternion.set(fq.x, fq.y, fq.z, fq.w);
+        b.position.y = DIE / 2;
         b.type = CANNON.Body.DYNAMIC;
         b.mass = 1;
         b.updateMassProperties();
-        b.velocity.set(sl.ux * 1.2, -1, sl.uz * 1.2); // land with a little forward momentum
-        b.angularVelocity.set(sl.uz * 3, 0, -sl.ux * 3);
+        b.velocity.setZero();
+        b.angularVelocity.setZero();
         b.wakeUp();
-        sfx.dieOnTable(0.35);
+        sfx.dieOnTable(sl.kind === 'off' ? 0.45 : 0.2 + (sl.angle || 0) * 0.3);
         return false;
       }
       return true;
