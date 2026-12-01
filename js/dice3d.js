@@ -442,8 +442,13 @@ export class DiceTable {
       const q = this._uprightQuat(val);
       this._animateTo(i, target, q);
     } else {
+      // Move it back out onto the table so it's obvious it will be rolled again.
       d.ring.visible = false;
-      this.dirty = true;
+      const p = d.body.position;
+      const spot = this._freeSpot(i, p.x, this.hz - 2.1);
+      const { val } = this.readValue(i);
+      const q = this._uprightQuat(val).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - 0.5) * 0.6));
+      this._animateTo(i, new THREE.Vector3(spot.x, DIE / 2, spot.z), q);
     }
   }
 
@@ -741,29 +746,27 @@ export class DiceTable {
   }
 
   _onPointer(e) {
+    if (!e.isPrimary) return;
     const rect = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, this.camera);
-    const hits = ray.intersectObjects(this.dice.map((d) => d.mesh));
-    if (hits.length) {
-      this.onDieTap?.(hits[0].object.userData.index);
-      return;
-    }
-    // Generous touch target: pick nearest die to the tap on the table plane.
-    const pt = new THREE.Vector3();
-    if (ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.5), pt)) {
-      let best = -1;
-      let bd = 0.95;
-      this.dice.forEach((d, i) => {
-        const dd = d.mesh.position.distanceTo(pt);
-        if (d.mesh.visible && dd < bd) {
-          bd = dd;
-          best = i;
-        }
-      });
-      if (best >= 0) this.onDieTap?.(best);
-    }
+    // Pick the die whose center is closest to the tap ray. This is more forgiving than
+    // hitting the mesh exactly, and never grabs a neighbour when dice sit side by side.
+    let best = -1;
+    let bd = 0.9;
+    const c = new THREE.Vector3();
+    this.dice.forEach((d, i) => {
+      if (!d.mesh.visible) return;
+      const b = d.body.position;
+      c.set(b.x, b.y, b.z);
+      const dist = ray.ray.distanceToPoint(c);
+      if (dist < bd) {
+        bd = dist;
+        best = i;
+      }
+    });
+    if (best >= 0) this.onDieTap?.(best);
   }
 
   _tick() {
