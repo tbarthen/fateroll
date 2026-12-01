@@ -53,12 +53,23 @@ button:disabled { opacity: 0.45; cursor: default; transform: none !important; }
 .row .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.01em; }
 .row.long .name { font-size: 0.9em; letter-spacing: -0.025em; }
 .row .val { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 26px; text-align: right; }
-.row.used .val { color: var(--text); }
-.row.used .name { color: var(--muted); }
-.row.avail .val { color: var(--gold); opacity: 0.9; font-weight: 600; }
-.row.avail.zero .val { color: var(--muted); opacity: 0.6; }
-.row.selected { background: #2b5a3c; }
-.row.selected .val { color: #fff; opacity: 1; }
+.row { position: relative; transition: background 0.15s; }
+/* Used boxes: filled-in, locked look with a check mark */
+.row.used { background: #0c1611; cursor: default; }
+.row.used .name { color: #8d9c8f; text-decoration: line-through; text-decoration-color: rgba(169, 184, 168, 0.5); }
+.row.used .name::before { content: '✓ '; color: #4f9e6c; text-decoration: none; display: inline-block; margin-right: 2px; }
+.row.used .val { color: var(--text); font-weight: 700; }
+/* Open boxes that score with the current dice */
+.row.avail { background: rgba(54, 179, 107, 0.14); box-shadow: inset 3px 0 0 #36b36b; }
+.row.avail .name { color: var(--text); font-weight: 600; }
+.row.avail .val { color: var(--gold); font-weight: 800; font-size: 1.08em; }
+/* Open boxes that would score 0 */
+.row.avail.zero { background: none; box-shadow: none; }
+.row.avail.zero .name { color: var(--muted); font-weight: 400; }
+.row.avail.zero .val { color: var(--muted); opacity: 0.55; font-weight: 500; font-size: 1em; }
+/* Chosen box */
+.row.selected, .row.avail.zero.selected { background: #3d7a52; box-shadow: inset 0 0 0 2px var(--gold); }
+.row.selected .name, .row.selected .val { color: #fff; opacity: 1; }
 .row.total { background: var(--panel-2); font-weight: 700; cursor: default; }
 .row.sub { cursor: default; color: var(--muted); }
 .row.flash { animation: flash 0.6s ease-out; }
@@ -103,7 +114,7 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
 .version { text-align: center; color: var(--muted); font-size: 12px; margin-top: 12px; }
 
 .field + .field { margin-top: 10px; }
-.row:disabled:not(.used) { opacity: 0.35; }
+.row:disabled:not(.used) { opacity: 0.3; }
 .mode-h { color: var(--gold); margin-top: 4px !important; }
 [hidden] { display: none !important; }
 
