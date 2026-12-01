@@ -634,18 +634,26 @@ export class DiceTable {
       if (this.held[i] || !d.mesh.visible) return;
       if (this.slides.some((sl) => sl.i === i)) return;
       const b = d.body;
-      if (b.velocity.lengthSquared() > 0.5 * 0.5 || b.angularVelocity.lengthSquared() > 1.0) {
-        d._slowSince = null;
-        return;
-      }
-      if (d._slowSince == null || now < d._slowSince) d._slowSince = now;
-      if (now - d._slowSince < 0.05) return;
       const q = new THREE.Quaternion(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
       const ups = FACE_AXES.map((a) => a.clone().applyQuaternion(q));
       const best = Math.max(...ups.map((u) => u.y));
+      // Don't wait for a full stop (a propped die can jitter for a while). Act as soon as it
+      // is moving slowly and has stopped making progress toward lying flat on the felt.
+      if (b.velocity.lengthSquared() > 1.5 * 1.5 || b.angularVelocity.lengthSquared() > 4 * 4) {
+        d._track = null;
+        return;
+      }
+      const score = best - Math.max(0, b.position.y - DIE / 2); // higher = closer to flat on felt
+      if (!d._track || now < d._track.t) d._track = { t: now, score };
+      if (score > d._track.score + 0.01) {
+        d._track = { t: now, score }; // still falling/settling on its own
+        return;
+      }
+      if (now - d._track.t < 0.06) return;
       const onTop = b.position.y > DIE / 2 + 0.06;
       if (best < FLAT && !onTop) this._fallFlat(i, q, ups);
       else if (onTop) this._fallOffDie(i, q);
+      d._track = null;
     });
   }
 
