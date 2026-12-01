@@ -146,6 +146,7 @@ export class DiceTable {
     this.onSettled = onSettled;
     this.onDieTap = onDieTap;
     this.held = new Array(NUM_DICE).fill(false);
+    this.active = NUM_DICE; // how many dice are in play (Shut the Box uses 1-2)
     this.values = new Array(NUM_DICE).fill(0);
     this.rolling = false;
     this.anims = [];
@@ -407,6 +408,7 @@ export class DiceTable {
 
     // Keep held dice in their hold slots after a resize.
     this.dice.forEach((d, i) => {
+      if (i >= this.active) return;
       if (this.held[i]) {
         const p = this._holdSlot(i);
         d.body.position.set(p.x, DIE / 2, p.z);
@@ -437,10 +439,49 @@ export class DiceTable {
     this.dirty = true;
   }
 
+  /** Take a die out of play (hidden, parked away from the table). */
+  _park(i) {
+    const d = this.dice[i];
+    d.mesh.visible = false;
+    d.ring.visible = false;
+    this.held[i] = false;
+    d.body.type = CANNON.Body.STATIC;
+    d.body.collisionResponse = false;
+    d.body.position.set(30 + i * 3, -20, 0);
+    d.body.velocity.setZero();
+    d.body.angularVelocity.setZero();
+  }
+
+  /** Number of dice in play (1-5). */
+  setActiveCount(n) {
+    if (this.rolling) return;
+    const prev = this.active;
+    this.active = Math.max(1, Math.min(NUM_DICE, n));
+    if (prev !== this.active) {
+      // Newly added dice appear in a free spot; removed ones are parked.
+      this.dice.forEach((d, i) => {
+        if (i >= this.active) this._park(i);
+        else if (i >= prev) {
+          const spot = this._freeSpot(i, (i - 1) * 1.3, -0.4);
+          d.body.type = CANNON.Body.STATIC;
+          d.body.collisionResponse = true;
+          d.body.position.set(spot.x, DIE / 2, spot.z);
+          d.mesh.visible = true;
+        }
+      });
+    }
+    this.dirty = true;
+  }
+
   /** Lay dice in a neat row (start of game). */
   placeDiceInRow() {
+    this._finishAnims();
     this.dice.forEach((d, i) => {
-      const x = (i - (NUM_DICE - 1) / 2) * 1.35;
+      if (i >= this.active) return this._park(i);
+      d.mesh.visible = true;
+      d.body.type = CANNON.Body.STATIC;
+      d.body.collisionResponse = true;
+      const x = (i - (this.active - 1) / 2) * 1.35;
       d.body.position.set(x, DIE / 2, -0.4);
       // Show a variety of faces
       const q = new CANNON.Quaternion();
@@ -528,9 +569,11 @@ export class DiceTable {
   showValues(values, held = []) {
     this._finishAnims();
     this.dice.forEach((d, i) => {
+      if (i >= this.active || values[i] == null) return this._park(i);
+      d.body.collisionResponse = true;
       const isHeld = !!held[i];
       this.held[i] = isHeld;
-      const p = isHeld ? this._holdSlot(i) : new THREE.Vector3((i - (NUM_DICE - 1) / 2) * 1.3, DIE / 2, -0.6 + (i % 2) * 0.5);
+      const p = isHeld ? this._holdSlot(i) : new THREE.Vector3((i - (this.active - 1) / 2) * 1.3, DIE / 2, -0.6 + (i % 2) * 0.5);
       const q = this._uprightQuat(values[i]);
       if (!isHeld) q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - 0.5) * 0.8));
       d.body.type = CANNON.Body.STATIC;
@@ -541,14 +584,14 @@ export class DiceTable {
       d.mesh.visible = true;
       d.ring.visible = isHeld;
     });
-    this.values = values.slice();
+    this.values = values.slice(0, this.active);
     this.dirty = true;
   }
 
   /** Roll all un-held dice. Resolves via onSettled(values). */
   roll() {
     if (this.rolling) return false;
-    const toRoll = this.dice.map((_, i) => i).filter((i) => !this.held[i]);
+    const toRoll = this.dice.map((_, i) => i).filter((i) => i < this.active && !this.held[i]);
     if (!toRoll.length) return false;
     this._finishAnims();
     this.rolling = true;
@@ -558,6 +601,7 @@ export class DiceTable {
 
     // Held dice become static obstacles in the hold row
     this.dice.forEach((d, i) => {
+      if (i >= this.active) return;
       if (this.held[i]) {
         d.body.type = CANNON.Body.STATIC;
         d.body.velocity.setZero();
@@ -611,7 +655,7 @@ export class DiceTable {
       return;
     }
     const moving = this.dice.some((d, i) => {
-      if (this.held[i]) return false;
+      if (this.held[i] || i >= this.active) return false;
       const b = d.body;
       return b.velocity.lengthSquared() > 0.004 || b.angularVelocity.lengthSquared() > 0.01;
     });
@@ -626,7 +670,7 @@ export class DiceTable {
     // another die, or escaped the table. Nudge them, then lay them flat as a last resort.
     const cocked = [];
     this.dice.forEach((d, i) => {
-      if (this.held[i]) return;
+      if (this.held[i] || i >= this.active) return;
       const p = d.body.position;
       const tipped = this.readValue(i).tilt < FLAT;
       const stacked = p.y > DIE / 2 + 0.06; // leaning on, or sitting on, another die
@@ -650,7 +694,7 @@ export class DiceTable {
     }
 
     this.rolling = false;
-    this.values = this.dice.map((_, i) => this.readValue(i).val);
+    this.values = this.dice.slice(0, this.active).map((_, i) => this.readValue(i).val);
     this.dice.forEach((d, i) => {
       if (!this.held[i]) {
         d.body.velocity.setZero();

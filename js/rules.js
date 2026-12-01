@@ -127,6 +127,19 @@ export const MODES = {
   }),
 };
 
+// Shut the Box: tiles 1-9, two dice; score = sum of tiles left up (lower is better).
+MODES.shut = {
+  id: 'shut', label: 'Shut the Box', box: true, lowerIsBetter: true, colored: false,
+  turns: 1, categories: [], ids: new Set(),
+};
+
+/** Can some subset of the open tiles add up to exactly `total`? */
+export function canMake(total, open) {
+  const reach = new Set([0]);
+  for (const t of open) for (const r of [...reach]) if (r + t <= total) reach.add(r + t);
+  return reach.has(total);
+}
+
 // Back-compat exports (Kismet)
 export const CATEGORIES = KISMET_CATS;
 export const totals = (scores) => {

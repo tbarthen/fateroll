@@ -44,6 +44,15 @@
       <button id="btn-score" class="secondary" disabled>Pick a box</button>
     </div>
 
+    <section class="box" id="box" hidden>
+      <div class="tiles" id="tiles"></div>
+      <div class="dice-pick" id="dice-pick" hidden>
+        <span>7, 8 and 9 are down · roll with</span>
+        <button id="use-two" class="chip on">2 dice</button>
+        <button id="use-one" class="chip">1 die</button>
+      </div>
+    </section>
+
     <section class="card" id="card">
       <div class="col" id="col-basic"></div>
       <div class="col" id="col-kismet"></div>
@@ -71,6 +80,13 @@
       <li><b>Kismet</b> – five of a kind: total + 50</li>
     </ul>
     </div>
+    <div id="rules-shut" hidden>
+    <h3 class="mode-h">Shut the Box</h3>
+    <p>Nine wooden tiles, numbered 1–9, start up. Roll two dice, then flip down any open tiles that add up to the total: a roll of 8 could flip 8, 5 + 3, 6 + 2 or 1 + 3 + 4. Tap the tiles, then <b>Flip</b>.</p>
+    <p>Keep rolling and flipping. Once 7, 8 and 9 are all down you may choose to roll just one die.</p>
+    <p>Your round ends when no open tiles can make the roll. Your score is the sum of the tiles still up, so <b>lower is better</b>. Flip every tile and you've <b>shut the box</b>: a perfect 0.</p>
+    <p>With several players, each plays one round; the lowest score wins.</p>
+    </div>
     <div id="rules-classic" hidden>
     <h3 class="mode-h">Classic rules</h3>
     <p>13 turns each. Each turn, roll the five dice up to <b>3 times</b>, tapping dice to hold them between rolls. Then pick a box; each box is used once. If your dice don't qualify, the box scores 0.</p>
@@ -88,7 +104,7 @@
     <h3>Extra 5 of a kinds</h3>
     <p>If you already scored 50 in 5 of a Kind, each extra one earns <b>+100</b>. Joker rule (whether that box holds 50 or 0): you must use the matching upper box if it's open; otherwise any open lower box, where Full House and Straights score full value; otherwise any upper box for 0.</p>
     </div>
-    <p>Switch between Kismet and Classic rules under ☰ → New game.</p>
+    <p>Switch between Kismet, Classic and Shut the Box under ☰ → New game.</p>
     <p>Tip: after scoring, the button becomes <b>Undo last score</b> until the next roll. Pass-and-play for 2–4 players is under ☰ → New game.</p>
     <form method="dialog"><button class="primary">Got it</button></form>
   </dialog>
@@ -110,6 +126,7 @@
       <select id="np-mode">
         <option value="kismet">Kismet · colored dice, 15 turns</option>
         <option value="classic">Classic · 5 of a kind, 13 turns</option>
+        <option value="shut">Shut the Box · tiles 1–9, 2 dice</option>
       </select>
     </label>
     <label class="field">Players

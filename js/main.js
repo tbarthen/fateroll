@@ -1,9 +1,9 @@
 import { DiceTable } from './dice3d.js';
-import { MODES } from './rules.js';
+import { MODES, canMake } from './rules.js';
 import * as sfx from './audio.js';
 
 // Bump with every release (keep in sync with VERSION in sw.js).
-const APP_VERSION = 19;
+const APP_VERSION = 20;
 const VERSION_KEY = 'fateroll.version';
 const MODE_KEY = 'fateroll.mode.v1';
 const SAVE_KEY = 'fateroll.game.v2';
@@ -31,18 +31,24 @@ const state = {
 };
 const player = () => state.players[state.cur];
 const M = () => MODES[state.mode];
-const totalsOf = (p) => M().totals(p.scores, p.extra || 0);
+const isBox = () => !!M().box;
+const TILES = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+const openTiles = (p) => TILES.filter((n) => p.tiles?.[n - 1] !== false);
+const openSum = (p) => openTiles(p).reduce((a, b) => a + b, 0);
+const totalsOf = (p) => (isBox() ? { grand: p.score ?? openSum(p) } : M().totals(p.scores, p.extra || 0));
 const multi = () => state.players.length > 1;
 
 const table = new DiceTable($('table'), {
   onSettled: (values) => {
     state.rolling = false;
     state.dice = values;
+    if (isBox()) return boxSettled();
     celebrate(values);
     save();
     render();
   },
   onDieTap: (i) => {
+    if (isBox()) return;
     if (state.rolling || !state.dice || isOver()) return;
     sfx.unlock();
     table.setHeld(i, !table.held[i]);
@@ -54,7 +60,7 @@ const table = new DiceTable($('table'), {
 
 const filled = (p) => Object.keys(p.scores).length;
 const turnNumber = () => filled(player()) + 1;
-const isOver = () => state.players.every((p) => filled(p) >= M().turns);
+const isOver = () => (isBox() ? state.players.every((p) => p.score != null) : state.players.every((p) => filled(p) >= M().turns));
 
 // ---------- Scorecard ----------
 const rows = {};
@@ -62,6 +68,7 @@ function buildCard() {
   $('col-basic').innerHTML = '';
   $('col-kismet').innerHTML = '';
   for (const k of Object.keys(rows)) delete rows[k];
+  if (isBox()) return;
   const m = M();
   const mk = (parent, id, name, cls = '') => {
     const b = document.createElement(id ? 'button' : 'div');
@@ -134,6 +141,7 @@ function undo() {
 }
 
 function render() {
+  if (isBox()) return renderBox();
   const p = player();
   const m = M();
   const t = totalsOf(p);
@@ -231,9 +239,177 @@ function celebrate(d) {
   else if (score('flush') && open('flush')) toast('Flush!');
 }
 
+// ---------- Shut the Box ----------
+const diceTotal = () => (state.dice ? state.dice.reduce((x, y) => x + y, 0) : 0);
+const selSum = () => [...(state.sel || [])].reduce((x, y) => x + y, 0);
+const oneDieAllowed = (p) => [7, 8, 9].every((n) => p.tiles[n - 1] === false);
+
+function buildTiles() {
+  const box = $('tiles');
+  box.innerHTML = '';
+  for (const n of TILES) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tile';
+    b.dataset.n = n;
+    b.innerHTML = `<span>${n}</span>`;
+    b.addEventListener('click', () => tapTile(n));
+    box.appendChild(b);
+  }
+}
+
+function tapTile(n) {
+  const p = player();
+  if (state.rolling || !state.dice || p.tiles[n - 1] === false || p.score != null) return;
+  sfx.unlock();
+  if (!state.sel) state.sel = new Set();
+  if (state.sel.has(n)) state.sel.delete(n);
+  else if (selSum() + n <= diceTotal()) state.sel.add(n);
+  else {
+    toast(`That's more than ${diceTotal()}`);
+    return;
+  }
+  try { navigator.vibrate?.(8); } catch { /* ignore */ }
+  render();
+}
+
+function boxRoll() {
+  const p = player();
+  if (state.rolling || state.dice || isOver() || p.score != null) return;
+  table.setActiveCount(state.oneDie && oneDieAllowed(p) ? 1 : 2);
+  if (table.roll()) {
+    state.preRoll = null;
+    state.rolling = true;
+    state.sel = new Set();
+    save();
+    render();
+  }
+}
+
+function boxSettled() {
+  const p = player();
+  const total = diceTotal();
+  if (!canMake(total, openTiles(p))) {
+    save();
+    render();
+    setTimeout(() => endBoxRound(`No tiles make ${total}`), 900);
+    return;
+  }
+  save();
+  render();
+}
+
+function boxFlip() {
+  const p = player();
+  if (!state.dice || selSum() !== diceTotal()) return;
+  for (const n of state.sel) p.tiles[n - 1] = false;
+  sfx.dieOnWall(0.5); // wooden clack of the tiles going down
+  state.sel = new Set();
+  state.dice = null;
+  if (!oneDieAllowed(p)) state.oneDie = false;
+  if (openTiles(p).length === 0) {
+    save();
+    render();
+    toast('SHUT THE BOX!');
+    setTimeout(() => endBoxRound(null), 900);
+    return;
+  }
+  save();
+  render();
+}
+
+function endBoxRound(reason) {
+  const p = player();
+  if (p.score != null) return;
+  p.score = openSum(p);
+  if (reason) toast(`${reason} · score ${p.score}`);
+  state.dice = null;
+  state.sel = new Set();
+  state.oneDie = false;
+  const next = state.players.findIndex((pl) => pl.score == null);
+  if (next >= 0) {
+    state.cur = next;
+    table.setActiveCount(2);
+  }
+  save();
+  render();
+  if (isOver()) setTimeout(gameOver, 900);
+}
+
+function renderBox() {
+  const p = player();
+  const total = diceTotal();
+  const ready = state.dice && !state.rolling;
+  const tiles = $('tiles').children;
+  for (const el of tiles) {
+    const n = +el.dataset.n;
+    const down = p.tiles[n - 1] === false;
+    const sel = state.sel?.has(n);
+    const fits = ready && !down && !sel && selSum() + n <= total;
+    el.className = 'tile' + (down ? ' down' : '') + (sel ? ' sel' : '') + (fits ? ' fits' : '');
+    el.disabled = down || !ready;
+  }
+  $('grand').textContent = openSum(p);
+  $('turn').textContent = isOver() ? 'Game over' : multi() ? `${p.name}'s round` : 'Tiles up';
+  const strip = $('players');
+  strip.hidden = !multi();
+  if (multi()) {
+    strip.innerHTML = state.players
+      .map((pl, i) => `<span class="pl${i === state.cur && !isOver() ? ' cur' : ''}">${esc(pl.name)} <b>${pl.score ?? (i === state.cur ? openSum(pl) : '–')}</b></span>`)
+      .join('');
+  }
+  const allowOne = oneDieAllowed(p) && !state.dice && !state.rolling && p.score == null;
+  $('dice-pick').hidden = !allowOne;
+  $('use-one').classList.toggle('on', !!state.oneDie);
+  $('use-two').classList.toggle('on', !state.oneDie);
+
+  const roll = $('btn-roll');
+  roll.disabled = state.rolling || !!state.dice || isOver() || p.score != null;
+  $('rolls-left').textContent = state.oneDie && oneDieAllowed(p) ? '1 die' : '2 dice';
+  const flip = $('btn-score');
+  flip.classList.remove('ready', 'undo');
+  if (ready && state.sel?.size && selSum() === total) {
+    flip.textContent = `Flip ${[...state.sel].sort((a, b) => a - b).join(' + ')}`;
+    flip.disabled = false;
+    flip.classList.add('ready');
+  } else {
+    flip.textContent = 'Flip tiles';
+    flip.disabled = true;
+  }
+  const who = multi() ? `<b>${esc(p.name)}</b> · ` : '';
+  const counted = ready ? `<span class="counted">${state.dice.map((v) => `<span class="cd">${'⚀⚁⚂⚃⚄⚅'[v - 1]}</span>`).join('')}</span>` : '';
+  let msg;
+  if (isOver()) msg = 'Game over';
+  else if (state.rolling) msg = who + 'Rolling…';
+  else if (!state.dice) msg = who + 'Tap <b>Roll</b>';
+  else if (!canMake(total, openTiles(p))) msg = who + `Rolled <b>${total}</b> · no tiles fit`;
+  else msg = who + `Rolled <b>${total}</b> · tap tiles that add up (${selSum()}/${total})`;
+  $('status').innerHTML = counted + msg;
+}
+
+function restoreBox(s) {
+  const players = s.players.map((p, i) => {
+    const tiles = TILES.map((n) => !(Array.isArray(p?.tiles) && p.tiles[n - 1] === false));
+    const score = Number.isFinite(p?.score) && p.score >= 0 && p.score <= 45 ? p.score : null;
+    return { name: String(p?.name || `Player ${i + 1}`).slice(0, 14), scores: {}, tiles, score };
+  });
+  state.players = players;
+  state.cur = Number.isInteger(s.cur) && s.cur >= 0 && s.cur < players.length ? s.cur : 0;
+  if (player().score != null) state.cur = Math.max(0, players.findIndex((p) => p.score == null));
+  state.oneDie = !!s.oneDie && oneDieAllowed(player());
+  state.sel = new Set();
+  const n = state.oneDie ? 1 : 2;
+  table.setActiveCount(n);
+  const validDice = Array.isArray(s.dice) && s.dice.length === n && s.dice.every((v) => Number.isInteger(v) && v >= 1 && v <= 6);
+  state.dice = validDice ? s.dice : null;
+  if (validDice) table.showValues(s.dice);
+  if (isOver()) newGame(players.map((p) => p.name), state.mode);
+}
+
 // ---------- Actions ----------
 function doRoll() {
   sfx.unlock();
+  if (isBox()) return boxRoll();
   if (state.rolling || state.rollsLeft === 0 || isOver()) return;
   if (table.roll()) {
     state.preRoll = state.dice ? { dice: state.dice, held: table.held.slice() } : null;
@@ -251,6 +427,7 @@ function doRoll() {
 function save() {
   store.set(SAVE_KEY, {
     mode: state.mode,
+    oneDie: state.oneDie,
     players: state.players,
     cur: state.cur,
     rollsLeft: state.rolling ? state.rollsLeft + 1 : state.rollsLeft,
@@ -268,6 +445,7 @@ function restore() {
   }
   if (!s || !Array.isArray(s.players) || !s.players.length || s.players.length > 4) return;
   setMode(MODES[s.mode] ? s.mode : 'kismet');
+  if (isBox()) return restoreBox(s);
   const ids = M().ids;
   const players = s.players.map((p, i) => {
     const scores = {};
@@ -298,13 +476,20 @@ function setMode(mode) {
   state.mode = MODES[mode] ? mode : 'kismet';
   store.set(MODE_KEY, state.mode);
   table.setColored(M().colored);
+  table.setActiveCount(isBox() ? (state.oneDie ? 1 : 2) : 5);
+  $('card').hidden = isBox();
+  $('box').hidden = !isBox();
   buildCard();
   for (const id of Object.keys(MODES)) $('rules-' + id).hidden = id !== state.mode;
 }
 
 function newGame(names, mode = state.mode) {
   setMode(mode);
-  state.players = (names && names.length ? names : ['You']).map((name) => ({ name, scores: {}, extra: 0 }));
+  state.oneDie = false;
+  table.setActiveCount(isBox() ? 2 : 5);
+  state.players = (names && names.length ? names : ['You']).map((name) =>
+    isBox() ? { name, scores: {}, tiles: TILES.map(() => true), score: null } : { name, scores: {}, extra: 0 });
+  state.sel = new Set();
   state.cur = 0;
   state.rollsLeft = 3;
   state.dice = null;
@@ -320,17 +505,19 @@ function gameOver() {
   const date = new Date().toISOString().slice(0, 10);
   const entries = state.players.map((p, i) => ({ score: totalsOf(p).grand, name: p.name, date, id: Date.now() + i, mode: state.mode }));
   best.push(...entries);
-  best.sort((a, b) => b.score - a.score);
-  // Keep the top 10 per mode
-  const kept = Object.keys(MODES).flatMap((mid) => best.filter((e) => (e.mode || 'kismet') === mid).slice(0, 10));
-  kept.sort((a, b) => b.score - a.score);
+  // Keep the top 10 per mode (Shut the Box: lowest is best)
+  const kept = Object.keys(MODES).flatMap((mid) => {
+    const dir = MODES[mid].lowerIsBetter ? 1 : -1;
+    return best.filter((e) => (e.mode || 'kismet') === mid).sort((a, b) => dir * (a.score - b.score)).slice(0, 10);
+  });
   store.set(BEST_KEY, kept);
   const top = kept.filter((e) => (e.mode || 'kismet') === state.mode);
   store.del(SAVE_KEY);
 
   const ids = new Set(entries.map((e) => e.id));
   if (multi()) {
-    const ranked = [...state.players].map((p) => ({ p, t: totalsOf(p) })).sort((a, b) => b.t.grand - a.t.grand);
+    const dir = M().lowerIsBetter ? 1 : -1;
+    const ranked = [...state.players].map((p) => ({ p, t: totalsOf(p) })).sort((a, b) => dir * (a.t.grand - b.t.grand));
     const tie = ranked[1] && ranked[1].t.grand === ranked[0].t.grand;
     $('over-title').textContent = tie ? "It's a tie!" : `${ranked[0].p.name} wins!`;
     $('over-score').textContent = ranked[0].t.grand;
@@ -339,9 +526,10 @@ function gameOver() {
     const t = totalsOf(player());
     const m = M();
     const rank = top.findIndex((e) => ids.has(e.id));
-    $('over-title').textContent = rank === 0 && top.length > 1 ? 'New high score!' : 'Game over';
+    $('over-title').textContent = isBox() && t.grand === 0 ? 'You shut the box!' : rank === 0 && top.length > 1 ? (isBox() ? 'New best!' : 'New high score!') : 'Game over';
     $('over-score').textContent = t.grand;
-    $('over-detail').textContent = `${m.basicLabel} ${t.basic} · Bonus ${t.bonus} · ${m.lowerLabel} ${t.lower}${t.extra ? ` · 5-Kind bonus ${t.extra}` : ''}`;
+    if (isBox()) $('over-detail').textContent = t.grand === 0 ? 'Every tile down. Perfect round.' : `Tiles left up: ${openTiles(player()).join(', ')} · lower is better`;
+    else $('over-detail').textContent = `${m.basicLabel} ${t.basic} · Bonus ${t.bonus} · ${m.lowerLabel} ${t.lower}${t.extra ? ` · 5-Kind bonus ${t.extra}` : ''}`;
   }
   fillBest($('over-best'), top, ids);
   $('dlg-over').showModal();
@@ -390,10 +578,14 @@ $('np-start').addEventListener('click', (e) => {
 });
 
 // ---------- Wire up ----------
+buildTiles();
+$('use-one').addEventListener('click', () => { state.oneDie = true; table.setActiveCount(1); save(); render(); });
+$('use-two').addEventListener('click', () => { state.oneDie = false; table.setActiveCount(2); save(); render(); });
 setMode(store.get(MODE_KEY, 'kismet'));
 $('btn-roll').addEventListener('click', doRoll);
 $('btn-score').addEventListener('click', () => {
   sfx.unlock();
+  if (isBox()) return boxFlip();
   if ($('btn-score').classList.contains('undo')) undo();
   else commit();
 });
@@ -425,6 +617,7 @@ soundBtn.addEventListener('click', () => { sfx.unlock(); setSound(!sfx.isEnabled
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sfx.unlock(); });
 
 restore();
+if (isBox() && !state.players[0].tiles) newGame(['You'], 'shut'); // Shut the Box chosen, no saved round
 render();
 
 // Version label + one-time "updated" notice
