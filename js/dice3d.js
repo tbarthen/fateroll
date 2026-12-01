@@ -111,6 +111,7 @@ export class DiceTable {
     this.values = new Array(NUM_DICE).fill(0);
     this.rolling = false;
     this.anims = [];
+    this.slides = [];
     this.dirty = true;
 
     this._initRenderer();
@@ -561,6 +562,10 @@ export class DiceTable {
   }
 
   _checkSettled() {
+    if (this.slides.length) {
+      this._calm = 0;
+      return;
+    }
     const moving = this.dice.some((d, i) => {
       if (this.held[i]) return false;
       const b = d.body;
@@ -584,20 +589,10 @@ export class DiceTable {
       const escaped = Math.abs(p.x) > this.hx || Math.abs(p.z) > this.hz || p.y < 0;
       if (tipped || stacked || escaped) cocked.push(i);
     });
-    if (cocked.length && this._nudges < 4) {
-      this._nudges++;
+    // Stuck dice are toppled continuously by _topple(); give that a moment before
+    // falling back to laying them flat.
+    if (cocked.length && elapsed < 4500) {
       this._calm = 0;
-      for (const i of cocked) {
-        const b = this.dice[i].body;
-        b.position.x = THREE.MathUtils.clamp(b.position.x, -this.hx + 0.7, this.hx - 0.7);
-        b.position.z = THREE.MathUtils.clamp(b.position.z, -this.hz + 0.7, this.hz - 1.8);
-        b.position.y = Math.max(b.position.y, 0.9);
-        // Push sideways (off whatever it's resting on) with a little hop
-        const a = Math.random() * Math.PI * 2;
-        b.velocity.set(Math.cos(a) * 4, 4, Math.sin(a) * 4);
-        b.angularVelocity.set((Math.random() - 0.5) * 12, 0, (Math.random() - 0.5) * 12);
-        b.wakeUp();
-      }
       return;
     }
 
@@ -619,6 +614,114 @@ export class DiceTable {
       }
     });
     this.onSettled?.(this.values.slice());
+  }
+
+  /**
+   * Runs every frame during a roll. As soon as an individual die comes (nearly) to rest
+   * balanced on an edge or on top of another die, tip it over the way a real die would
+   * fall: roll toward its nearest face, or slide off the die underneath. No waiting.
+   */
+  _topple() {
+    const up = new THREE.Vector3(0, 1, 0);
+    const v = new THREE.Vector3();
+    const now = this._simTime;
+    this.dice.forEach((d, i) => {
+      if (this.held[i] || !d.mesh.visible) return;
+      const b = d.body;
+      // Only once the die has actually come to rest for a moment (not at the top of a bounce).
+      if (b.velocity.lengthSquared() > 0.6 * 0.6 || b.angularVelocity.lengthSquared() > 1.2 * 1.2) {
+        d._slowSince = null;
+        return;
+      }
+      if (d._slowSince == null || now < d._slowSince) d._slowSince = now;
+      if (now - d._slowSince < 0.1) return;
+      if (d._lastTopple != null && now >= d._lastTopple && now - d._lastTopple < 0.18) return;
+      if (this.slides.some((sl) => sl.i === i)) return;
+      const bq = b.quaternion;
+      const q = new THREE.Quaternion(bq.x, bq.y, bq.z, bq.w);
+      // Face pointing most upward
+      let best = -2;
+      let bestAxis = null;
+      for (const a of FACE_AXES) {
+        v.copy(a).applyQuaternion(q);
+        if (v.y > best) { best = v.y; bestAxis = v.clone(); }
+      }
+      const stacked = b.position.y > DIE * 0.75;
+      if (best < 0.94) {
+        // Leaning: spin about the horizontal axis that brings that face up, and let it fall.
+        const axis = new THREE.Vector3().crossVectors(bestAxis, up);
+        if (axis.lengthSq() < 1e-6) return;
+        axis.normalize().multiplyScalar(4.5);
+        b.angularVelocity.set(axis.x, axis.y, axis.z);
+        // Drift the bottom outward a touch so it doesn't just rock back
+        b.velocity.set(-bestAxis.x * 0.8, 0.4, -bestAxis.z * 0.8);
+        d._lastTopple = now;
+        b.wakeUp();
+      } else if (stacked) {
+        // Flat on top of another die: slide off it, away from the die below.
+        let dx = 0;
+        let dz = 0;
+        let below = null;
+        this.dice.forEach((o, j) => {
+          if (j === i) return;
+          const p = o.body.position;
+          const hd = Math.hypot(p.x - b.position.x, p.z - b.position.z);
+          if (p.y < b.position.y - 0.4 && hd < 1.2 && (!below || hd < below.hd)) below = { p, hd };
+        });
+        if (below && below.hd > 0.05) {
+          dx = b.position.x - below.p.x;
+          dz = b.position.z - below.p.z;
+        } else {
+          const a = Math.random() * Math.PI * 2;
+          dx = Math.cos(a);
+          dz = Math.sin(a);
+        }
+        const len = Math.hypot(dx, dz) || 1;
+        this._slideOff(i, dx / len, dz / len);
+        d._lastTopple = now;
+      }
+    });
+  }
+
+  /** Tumble a die off the die it's sitting on: a quarter-turn roll down onto the felt. */
+  _slideOff(i, ux, uz) {
+    const b = this.dice[i].body;
+    const p0 = new THREE.Vector3(b.position.x, b.position.y, b.position.z);
+    const spot = this._freeSpot(i, p0.x + ux * 1.15, p0.z + uz * 1.15);
+    const q0 = new THREE.Quaternion(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
+    // Roll forward 90° about the axis perpendicular to travel
+    const axis = new THREE.Vector3(uz, 0, -ux).normalize();
+    const q1 = new THREE.Quaternion().setFromAxisAngle(axis, Math.PI / 2).multiply(q0);
+    b.type = CANNON.Body.KINEMATIC;
+    b.velocity.setZero();
+    b.angularVelocity.setZero();
+    this.slides.push({ i, t: 0, dur: 0.32, p0, p1: new THREE.Vector3(spot.x, DIE / 2, spot.z), q0, q1, ux, uz });
+  }
+
+  _stepSlides(dt) {
+    this.slides = this.slides.filter((sl) => {
+      sl.t += dt;
+      const k = Math.min(1, sl.t / sl.dur);
+      const b = this.dice[sl.i].body;
+      const x = sl.p0.x + (sl.p1.x - sl.p0.x) * k;
+      const z = sl.p0.z + (sl.p1.z - sl.p0.z) * k;
+      // Small lift as it tips over the edge, then a gravity-like drop
+      const y = sl.p0.y + 0.18 * Math.sin(Math.min(1, k * 2) * Math.PI) * (k < 0.5 ? 1 : 0) - (sl.p0.y - sl.p1.y) * k * k;
+      b.position.set(x, Math.max(DIE / 2, y), z);
+      const q = new THREE.Quaternion().slerpQuaternions(sl.q0, sl.q1, k);
+      b.quaternion.set(q.x, q.y, q.z, q.w);
+      if (k >= 1) {
+        b.type = CANNON.Body.DYNAMIC;
+        b.mass = 1;
+        b.updateMassProperties();
+        b.velocity.set(sl.ux * 1.2, -1, sl.uz * 1.2); // land with a little forward momentum
+        b.angularVelocity.set(sl.uz * 3, 0, -sl.ux * 3);
+        b.wakeUp();
+        sfx.dieOnTable(0.35);
+        return false;
+      }
+      return true;
+    });
   }
 
   /** Nearest open spot on the felt (not overlapping another die), searching outward. */
@@ -700,7 +803,11 @@ export class DiceTable {
         if (this._rollStart) this._simTime += step;
         n++;
       }
-      if (this._rollStart) this._checkSettled();
+      if (this._rollStart) {
+        if (this.slides.length) this._stepSlides(dt);
+        this._topple();
+        this._checkSettled();
+      }
       this.dirty = true;
     }
 
