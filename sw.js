@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION whenever files change.
-const VERSION = 'fateroll-v15';
+const VERSION = 'fateroll-v16';
 const FILES = [
   './',
   './index.html',
@@ -34,6 +34,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  if (new URL(req.url).pathname.endsWith('/version.json')) return; // always straight from the server
   // Give up on a slow network after 4s and serve the cached copy instead.
   // 'no-cache' revalidates with the server instead of trusting the browser's 10-minute HTTP cache.
   const net = Promise.race([fetch(req, { cache: 'no-cache' }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000))]);

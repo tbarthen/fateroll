@@ -3,7 +3,7 @@ import { MODES } from './rules.js';
 import * as sfx from './audio.js';
 
 // Bump with every release (keep in sync with VERSION in sw.js).
-const APP_VERSION = 15;
+const APP_VERSION = 16;
 const VERSION_KEY = 'fateroll.version';
 const MODE_KEY = 'fateroll.mode.v1';
 const SAVE_KEY = 'fateroll.game.v2';
@@ -434,6 +434,45 @@ if (seenVersion !== APP_VERSION) {
   if (seenVersion != null || store.get(BEST_KEY, null) || store.get(SAVE_KEY, null)) setTimeout(() => toast(`Updated to v${APP_VERSION}`), 700);
   store.set(VERSION_KEY, APP_VERSION);
 }
+
+// ---------- Updates ----------
+// version.json on the server holds the latest version number. If it's newer than this
+// copy, drop the offline cache and reload so the new files are fetched fresh.
+let updating = false;
+async function checkForUpdate(manual = false) {
+  if (updating || (location.protocol !== 'https:' && location.hostname !== 'localhost')) {
+    if (manual) toast(`Version ${APP_VERSION}`);
+    return;
+  }
+  try {
+    const res = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+    const latest = (await res.json()).version;
+    // Guard against a reload loop while the server's files are still propagating.
+    let tried = null;
+    try { tried = JSON.parse(sessionStorage.getItem('fateroll.updateTry') || 'null'); } catch { /* ignore */ }
+    const recentlyTried = tried && tried.v === latest && Date.now() - tried.t < 90000;
+    if (latest > APP_VERSION && recentlyTried) {
+      if (manual) toast(`v${latest} is still arriving · try again in a minute`);
+    } else if (latest > APP_VERSION) {
+      updating = true;
+      try { sessionStorage.setItem('fateroll.updateTry', JSON.stringify({ v: latest, t: Date.now() })); } catch { /* ignore */ }
+      toast(`Updating to v${latest}…`);
+      while (state.rolling) await new Promise((r) => setTimeout(r, 300)); // let the dice land
+      save();
+      if (window.caches) await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
+      const reg = await navigator.serviceWorker?.getRegistration();
+      await reg?.update().catch(() => {});
+      setTimeout(() => location.reload(), 600);
+    } else if (manual) {
+      toast(`Up to date · v${APP_VERSION}`);
+    }
+  } catch {
+    if (manual) toast('Offline · can’t check');
+  }
+}
+$('btn-update').addEventListener('click', () => { $('dlg-menu').close(); checkForUpdate(true); });
+checkForUpdate();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
 
 // Exposed for automated testing
 window.__fateroll = { state, table, MODES, totalsOf, render };
