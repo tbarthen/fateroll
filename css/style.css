@@ -58,7 +58,8 @@ button:disabled { opacity: 0.45; cursor: default; transform: none !important; }
 .row.used { background: #0c1611; cursor: default; }
 .row.used .name { color: #8d9c8f; text-decoration: line-through; text-decoration-color: rgba(169, 184, 168, 0.5); }
 .row.used .name::before { content: '✓ '; color: #4f9e6c; text-decoration: none; display: inline-block; margin-right: 2px; }
-.row.used .val { color: var(--text); font-weight: 700; }
+.row.used, .row.used:disabled { opacity: 1; }
+.row.used .val { color: #fff; font-weight: 800; background: #2f5e41; border-radius: 6px; padding: 1px 7px; min-width: 30px; text-align: center; }
 /* Open boxes that score with the current dice */
 .row.avail { background: rgba(54, 179, 107, 0.14); box-shadow: inset 3px 0 0 #36b36b; }
 .row.avail .name { color: var(--text); font-weight: 600; }
