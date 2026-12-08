@@ -220,7 +220,7 @@ export class DiceTable {
 
   _initPhysics() {
     const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -48, 0) });
-    world.allowSleep = true;
+    world.allowSleep = false; // sleeping froze dice mid-topple
     world.broadphase = new CANNON.SAPBroadphase(world);
     world.solver.iterations = 20;
     this.diceMat = new CANNON.Material('dice');
@@ -229,6 +229,12 @@ export class DiceTable {
     world.addContactMaterial(new CANNON.ContactMaterial(this.floorMat, this.diceMat, { friction: 0.22, restitution: 0.32 }));
     world.addContactMaterial(new CANNON.ContactMaterial(this.wallMat, this.diceMat, { friction: 0.02, restitution: 0.55 }));
     world.addContactMaterial(new CANNON.ContactMaterial(this.diceMat, this.diceMat, { friction: 0.04, restitution: 0.5 }));
+    // A die propped on its edge against a rail or another die gets frictionless
+    // contacts, so its base slips out and it tips over flat under its own weight.
+    this.slickMat = new CANNON.Material('slick');
+    for (const m of [this.floorMat, this.wallMat, this.diceMat, this.slickMat]) {
+      world.addContactMaterial(new CANNON.ContactMaterial(m, this.slickMat, { friction: 0, restitution: 0.2 }));
+    }
 
     const floor = new CANNON.Body({ mass: 0, material: this.floorMat });
     floor.addShape(new CANNON.Plane());
@@ -272,8 +278,8 @@ export class DiceTable {
         shape: DIE_SHAPE,
         sleepSpeedLimit: 0.25,
         sleepTimeLimit: 0.2,
-        linearDamping: 0.08,
-        angularDamping: 0.12,
+        linearDamping: 0.05,
+        angularDamping: 0.08,
       });
       body.userData = { kind: 'die', index: i };
       body.addEventListener('collide', (e) => this._onCollide(body, e));
@@ -607,20 +613,39 @@ export class DiceTable {
     this._rollStart = performance.now();
     this._simTime = 0;
     this._calm = 0;
+    this.dice.forEach((d) => { d.still = 0; d.body.material = this.diceMat; });
+  }
+
+  /** Is this die touching a rail or another die (i.e. possibly leaning on it)? */
+  _propped(body) {
+    return this.world.contacts.some((e) => {
+      if (e.bi !== body && e.bj !== body) return false;
+      const o = e.bi === body ? e.bj : e.bi;
+      return o.userData?.kind !== 'floor';
+    });
   }
 
   _checkSettled() {
-    const moving = this.dice.some((d, i) => {
-      if (this.held[i] || i >= this.active) return false;
-      const b = d.body;
-      return b.velocity.lengthSquared() > 0.004 || b.angularVelocity.lengthSquared() > 0.01;
-    });
+    // Let physics run until every die is lying flat and still. A die that isn't flat
+    // is still falling (however slowly), so keep simulating; only one that has been
+    // truly motionless for a while (genuinely supported) is accepted as it lies.
     const elapsed = this._simTime * 1000; // simulated ms, pauses with the app
-    if (moving && elapsed < 7000) {
+    let busy = false;
+    this.dice.forEach((d, i) => {
+      if (this.held[i] || i >= this.active) return;
+      const b = d.body;
+      const v2 = b.velocity.lengthSquared(), w2 = b.angularVelocity.lengthSquared();
+      const flat = this.readValue(i).tilt > 0.985 && b.position.y < DIE / 2 + 0.06;
+      b.material = !flat && v2 < 1 && w2 < 4 && this._propped(b) ? this.slickMat : this.diceMat;
+      if (flat) { d.still = 0; if (v2 > 0.004 || w2 > 0.01) busy = true; return; }
+      d.still = v2 < 0.0004 && w2 < 0.0004 ? (d.still || 0) + 1 : 0;
+      if (d.still < 180) busy = true; // ~1.5 s of complete stillness
+    });
+    if (busy && elapsed < 9000) {
       this._calm = 0;
       return;
     }
-    if (++this._calm < 8 && elapsed < 7000) return;
+    if (++this._calm < 8 && elapsed < 9000) return;
 
     // Dice are read as they lie: whatever face is most nearly up counts, even if the
     // die is leaning. Only a die that left the table is put back on the felt.

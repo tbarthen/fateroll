@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION whenever files change.
-const VERSION = 'fateroll-v21';
+const VERSION = 'fateroll-v22';
 const FILES = [
   './',
   './index.html',
