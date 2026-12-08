@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION whenever files change.
-const VERSION = 'fateroll-v20';
+const VERSION = 'fateroll-v21';
 const FILES = [
   './',
   './index.html',
@@ -13,7 +13,6 @@ const FILES = [
   './vendor/RoundedBoxGeometry.js',
   './vendor/RoomEnvironment.js',
   './vendor/cannon-es.js',
-  './vendor/ConvexHull.js',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
