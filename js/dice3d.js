@@ -235,6 +235,13 @@ export class DiceTable {
     for (const m of [this.floorMat, this.wallMat, this.diceMat, this.slickMat]) {
       world.addContactMaterial(new CANNON.ContactMaterial(m, this.slickMat, { friction: 0, restitution: 0.2 }));
     }
+    // Dice a propped die is leaning on can be eased apart by its weight.
+    this.looseMat = new CANNON.Material('loose');
+    world.addContactMaterial(new CANNON.ContactMaterial(this.floorMat, this.looseMat, { friction: 0.06, restitution: 0.2 }));
+    world.addContactMaterial(new CANNON.ContactMaterial(this.slickMat, this.looseMat, { friction: 0, restitution: 0.2 }));
+    world.addContactMaterial(new CANNON.ContactMaterial(this.diceMat, this.looseMat, { friction: 0.04, restitution: 0.3 }));
+    world.addContactMaterial(new CANNON.ContactMaterial(this.wallMat, this.looseMat, { friction: 0.02, restitution: 0.3 }));
+    world.addContactMaterial(new CANNON.ContactMaterial(this.looseMat, this.looseMat, { friction: 0.04, restitution: 0.3 }));
 
     const floor = new CANNON.Body({ mass: 0, material: this.floorMat });
     floor.addShape(new CANNON.Plane());
@@ -598,14 +605,14 @@ export class DiceTable {
       const zSpan = Math.min(this.hz - 1.6, 2.2);
       b.position.set(
         side * (this.hx - 0.75 - (k % 2) * 0.9),
-        2.2 + k * 0.6,
+        1.3 + (k % 3) * 0.35 + Math.random() * 0.3,
         -zSpan + (k / Math.max(1, toRoll.length - 1)) * zSpan * 1.6 + (Math.random() - 0.5) * 0.4,
       );
       const q = new CANNON.Quaternion();
       q.setFromEuler(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28);
       b.quaternion.copy(q);
-      const speed = 8 + Math.random() * 4 + this.hx * 0.6;
-      b.velocity.set(-side * speed, -2 - Math.random() * 3, (Math.random() - 0.5) * 6);
+      const speed = 5 + Math.random() * 6 + this.hx * 0.5;
+      b.velocity.set(-side * speed, -1 - Math.random() * 2, (Math.random() - 0.5) * 6);
       b.angularVelocity.set((Math.random() - 0.5) * 30, (Math.random() - 0.5) * 24, (Math.random() - 0.5) * 30);
       b.wakeUp();
       d.mesh.visible = true;
@@ -613,7 +620,7 @@ export class DiceTable {
     this._rollStart = performance.now();
     this._simTime = 0;
     this._calm = 0;
-    this.dice.forEach((d) => { d.still = 0; d.body.material = this.diceMat; });
+    this.dice.forEach((d) => { d.still = 0; d.slick = false; d.body.material = this.diceMat; });
   }
 
   /** Is this die touching a rail or another die (i.e. possibly leaning on it)? */
@@ -623,6 +630,10 @@ export class DiceTable {
       const o = e.bi === body ? e.bj : e.bi;
       return o.userData?.kind !== 'floor';
     });
+  }
+
+  _slickBody(body) {
+    return body.userData?.kind === 'die' && this.dice[body.userData.index].slick;
   }
 
   _checkSettled() {
@@ -636,10 +647,19 @@ export class DiceTable {
       const b = d.body;
       const v2 = b.velocity.lengthSquared(), w2 = b.angularVelocity.lengthSquared();
       const flat = this.readValue(i).tilt > 0.985 && b.position.y < DIE / 2 + 0.06;
-      b.material = !flat && v2 < 1 && w2 < 4 && this._propped(b) ? this.slickMat : this.diceMat;
+      // Once a die is found propped it stays slippery until it lies flat (no on/off
+      // stutter); the dice it leans on get looser footing so they can ease apart.
+      if (flat) d.slick = false;
+      else if (!d.slick && v2 < 1 && w2 < 4 && this._propped(b)) d.slick = true;
       if (flat) { d.still = 0; if (v2 > 0.004 || w2 > 0.01) busy = true; return; }
       d.still = v2 < 0.0004 && w2 < 0.0004 ? (d.still || 0) + 1 : 0;
       if (d.still < 180) busy = true; // ~1.5 s of complete stillness
+    });
+    this.dice.forEach((d) => {
+      const b = d.body;
+      if (d.slick) { b.material = this.slickMat; return; }
+      const leanedOn = this.world.contacts.some((e) => (e.bi === b && this._slickBody(e.bj)) || (e.bj === b && this._slickBody(e.bi)));
+      b.material = leanedOn ? this.looseMat : this.diceMat;
     });
     if (busy && elapsed < 9000) {
       this._calm = 0;
