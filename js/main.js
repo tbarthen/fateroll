@@ -3,7 +3,7 @@ import { MODES, canMake } from './rules.js';
 import * as sfx from './audio.js';
 
 // Bump with every release (keep in sync with VERSION in sw.js).
-const APP_VERSION = 23;
+const APP_VERSION = 24;
 const VERSION_KEY = 'fateroll.version';
 const MODE_KEY = 'fateroll.mode.v1';
 const SAVE_KEY = 'fateroll.game.v2';
@@ -49,10 +49,17 @@ const table = new DiceTable($('table'), {
   },
   onDieTap: (i) => {
     if (isBox()) return;
-    if (state.rolling || !state.dice || isOver()) return;
+    if (isOver()) return;
+    if (state.rolling || !state.dice) {
+      // Tap didn't count: say so, so a missed hold is never a surprise.
+      buzz([25, 50, 25, 50, 25]);
+      toast(state.rolling ? 'Wait for the dice to stop' : 'Roll first');
+      return;
+    }
     sfx.unlock();
-    table.setHeld(i, !table.held[i]);
-    try { navigator.vibrate?.(10); } catch { /* ignore */ }
+    const hold = !table.held[i];
+    table.setHeld(i, hold);
+    buzz(hold ? 40 : [15, 60, 15]); // hold: one firm tap · release: two light taps
     save();
     render();
   },
@@ -178,6 +185,8 @@ function render() {
   const allHeld = table.held.every(Boolean);
   roll.disabled = state.rolling || state.rollsLeft === 0 || isOver() || (state.dice && allHeld);
   $('rolls-left').textContent = `${state.rollsLeft} left`;
+  const free = table.held.filter((h) => !h).length;
+  roll.firstChild.textContent = state.dice && state.rollsLeft > 0 && free > 0 && free < table.held.length ? `Roll ${free} ` : 'Roll ';
 
   const score = $('btn-score');
   score.classList.remove('ready', 'undo');
@@ -207,6 +216,10 @@ function render() {
     ? `<span class="counted">${state.dice.map((v, i) => `<span class="cd${table.held[i] ? ' h' : ''}">${'⚀⚁⚂⚃⚄⚅'[v - 1]}</span>`).join('')}</span>`
     : '';
   $('status').innerHTML = counted + msg;
+}
+
+function buzz(pattern) {
+  try { navigator.vibrate?.(pattern); } catch { /* ignore */ }
 }
 
 // ---------- Celebration ----------
@@ -364,6 +377,7 @@ function renderBox() {
   $('use-two').classList.toggle('on', !state.oneDie);
 
   const roll = $('btn-roll');
+  roll.firstChild.textContent = 'Roll ';
   roll.disabled = state.rolling || !!state.dice || isOver() || p.score != null;
   $('rolls-left').textContent = state.oneDie && oneDieAllowed(p) ? '1 die' : '2 dice';
   const flip = $('btn-score');
