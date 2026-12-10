@@ -3,7 +3,7 @@ import { MODES, canMake } from './rules.js';
 import * as sfx from './audio.js';
 
 // Bump with every release (keep in sync with VERSION in sw.js).
-const APP_VERSION = 29;
+const APP_VERSION = 30;
 const VERSION_KEY = 'fateroll.version';
 const MODE_KEY = 'fateroll.mode.v1';
 const SAVE_KEY = 'fateroll.game.v2';
@@ -101,6 +101,7 @@ function pick(id) {
   if (allowed && !allowed.has(id)) return;
   sfx.unlock();
   state.selected = state.selected === id ? null : id;
+  buzz(state.selected ? 40 : [15, 60, 15]); // pick: firm tap · unpick: two light taps
   render();
 }
 
@@ -154,6 +155,7 @@ function commit() {
   const id = state.selected;
   if (!id || !state.dice || state.rolling) return;
   const snap = snapshot();
+  buzz([40, 50, 70]); // scored: a firmer double
   const p = player();
   const extra = M().extraFor(state.dice, p.scores);
   p.scores[id] = M().scoreOf(id, state.dice, p.scores);
@@ -309,13 +311,17 @@ function tapTile(n) {
   if (state.rolling || !state.dice || p.tiles[n - 1] === false || p.score != null) return;
   sfx.unlock();
   if (!state.sel) state.sel = new Set();
-  if (state.sel.has(n)) state.sel.delete(n);
-  else if (selSum() + n <= diceTotal()) state.sel.add(n);
-  else {
+  if (state.sel.has(n)) {
+    state.sel.delete(n);
+    buzz([15, 60, 15]);
+  } else if (selSum() + n <= diceTotal()) {
+    state.sel.add(n);
+    buzz(40);
+  } else {
+    buzz([25, 50, 25, 50, 25]);
     toast(`That's more than ${diceTotal()}`);
     return;
   }
-  try { navigator.vibrate?.(8); } catch { /* ignore */ }
   render();
 }
 
@@ -350,6 +356,7 @@ function boxFlip() {
   const p = player();
   if (!state.dice || selSum() !== diceTotal()) return;
   state.undo = snapshot();
+  buzz([40, 50, 70]);
   for (const n of state.sel) p.tiles[n - 1] = false;
   sfx.dieOnWall(0.5); // wooden clack of the tiles going down
   state.sel = new Set();
