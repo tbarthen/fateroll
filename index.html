@@ -27,6 +27,7 @@
         <span>Score <b id="grand">0</b></span>
       </div>
       <div class="actions">
+        <button id="btn-undo" class="icon" aria-label="Undo last move" title="Undo last move" disabled>↶</button>
         <button id="btn-sound" class="icon" aria-label="Toggle sound" title="Sound">🔊</button>
         <button id="btn-rules" class="icon" aria-label="Rules" title="Rules">?</button>
         <button id="btn-menu" class="icon" aria-label="Menu" title="Menu">☰</button>
@@ -150,6 +151,7 @@
     <div id="over-detail" class="detail"></div>
     <ol id="over-best" class="best"></ol>
     <form method="dialog"><button class="primary" id="btn-again">Play again</button></form>
+    <button type="button" class="secondary" id="btn-over-undo">Undo last move</button>
   </dialog>
 
   <dialog id="dlg-best">

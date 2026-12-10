@@ -83,7 +83,7 @@ dialog h3 { margin: 14px 0 4px; font-size: 15px; }
 dialog p, dialog li { color: var(--muted); font-size: 14px; }
 dialog li b, dialog p b { color: var(--text); }
 dialog ul { padding-left: 18px; margin: 4px 0; }
-dialog form button, .menu-list button { width: 100%; height: 46px; border-radius: 12px; font-weight: 700; margin-top: 10px; }
+dialog form button, .menu-list button, #btn-over-undo { width: 100%; height: 46px; border-radius: 12px; font-weight: 700; margin-top: 10px; }
 .pip { font-weight: 700; }
 .pip.black { color: var(--black); }
 .pip.red { color: var(--red); }
@@ -141,3 +141,12 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
 .chip { height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-weight: 600; }
 .chip.on { background: var(--gold); color: #2a1d00; border-color: var(--gold); }
 @media (max-width: 360px) { .tile { height: 56px; font-size: 20px; } }
+#btn-over-undo[hidden] { display: none; }
+#btn-undo:disabled { opacity: 0.3; }
+.meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 420px) {
+  .bar { gap: 6px; padding: 8px 8px; }
+  .brand { display: none; }
+  .actions { gap: 4px; }
+  .icon { width: 34px; height: 34px; }
+}

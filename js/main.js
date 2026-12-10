@@ -3,7 +3,7 @@ import { MODES, canMake } from './rules.js';
 import * as sfx from './audio.js';
 
 // Bump with every release (keep in sync with VERSION in sw.js).
-const APP_VERSION = 24;
+const APP_VERSION = 25;
 const VERSION_KEY = 'fateroll.version';
 const MODE_KEY = 'fateroll.mode.v1';
 const SAVE_KEY = 'fateroll.game.v2';
@@ -104,15 +104,62 @@ function pick(id) {
   render();
 }
 
+// ---------- Undo ----------
+// The last scoring move (Kismet/Classic box, or Shut the Box flip) can be taken back
+// until the next roll, including the move that ended the game.
+let pending = [];
+function later(fn, ms) {
+  pending.push(setTimeout(fn, ms));
+}
+function snapshot() {
+  return {
+    players: JSON.parse(JSON.stringify(state.players)),
+    cur: state.cur,
+    rollsLeft: state.rollsLeft,
+    dice: state.dice ? state.dice.slice() : null,
+    held: table.held.slice(),
+    selected: state.selected,
+    sel: [...(state.sel || [])],
+    oneDie: state.oneDie,
+  };
+}
+function undo() {
+  const u = state.undo;
+  if (!u || state.rolling) return;
+  pending.forEach(clearTimeout);
+  pending = [];
+  if ($('dlg-over').open) $('dlg-over').close();
+  if (state.bestIds) {
+    const ids = new Set(state.bestIds);
+    store.set(BEST_KEY, store.get(BEST_KEY, []).filter((e) => !ids.has(e.id)));
+    state.bestIds = null;
+  }
+  state.players = u.players;
+  state.cur = u.cur;
+  state.rollsLeft = u.rollsLeft;
+  state.dice = u.dice;
+  state.selected = u.selected;
+  state.sel = new Set(u.sel);
+  state.oneDie = u.oneDie;
+  state.undo = null;
+  if (isBox()) table.setActiveCount(u.dice ? u.dice.length : u.oneDie ? 1 : 2);
+  if (u.dice) table.showValues(u.dice, u.held);
+  buzz([15, 60, 15]);
+  toast('Move undone');
+  save();
+  render();
+}
+
 function commit() {
   const id = state.selected;
   if (!id || !state.dice || state.rolling) return;
+  const snap = snapshot();
   const p = player();
   const extra = M().extraFor(state.dice, p.scores);
   p.scores[id] = M().scoreOf(id, state.dice, p.scores);
   p.extra = (p.extra || 0) + extra;
   if (extra) toast(`+${extra} bonus!`);
-  state.undo = { cur: state.cur, id, extra, dice: state.dice, rollsLeft: state.rollsLeft, held: table.held.slice() };
+  state.undo = snap;
   rows[id].classList.remove('flash');
   void rows[id].offsetWidth;
   rows[id].classList.add('flash');
@@ -129,25 +176,11 @@ function commit() {
   }
   save();
   render();
-  if (isOver()) setTimeout(gameOver, 500);
-}
-
-function undo() {
-  const u = state.undo;
-  if (!u || state.rolling || isOver()) return;
-  state.cur = u.cur;
-  delete player().scores[u.id];
-  player().extra = (player().extra || 0) - (u.extra || 0);
-  state.dice = u.dice;
-  state.rollsLeft = u.rollsLeft;
-  state.selected = u.id;
-  state.undo = null;
-  table.showValues(u.dice, u.held);
-  save();
-  render();
+  if (isOver()) later(gameOver, 500);
 }
 
 function render() {
+  $('btn-undo').disabled = !state.undo || state.rolling;
   if (isBox()) return renderBox();
   const p = player();
   const m = M();
@@ -294,6 +327,7 @@ function boxRoll() {
     state.preRoll = null;
     state.rolling = true;
     state.sel = new Set();
+    state.undo = null;
     save();
     render();
   }
@@ -305,7 +339,7 @@ function boxSettled() {
   if (!canMake(total, openTiles(p))) {
     save();
     render();
-    setTimeout(() => endBoxRound(`No tiles make ${total}`), 900);
+    later(() => endBoxRound(`No tiles make ${total}`), 900);
     return;
   }
   save();
@@ -315,6 +349,7 @@ function boxSettled() {
 function boxFlip() {
   const p = player();
   if (!state.dice || selSum() !== diceTotal()) return;
+  state.undo = snapshot();
   for (const n of state.sel) p.tiles[n - 1] = false;
   sfx.dieOnWall(0.5); // wooden clack of the tiles going down
   state.sel = new Set();
@@ -324,7 +359,7 @@ function boxFlip() {
     save();
     render();
     toast('SHUT THE BOX!');
-    setTimeout(() => endBoxRound(null), 900);
+    later(() => endBoxRound(null), 900);
     return;
   }
   save();
@@ -346,7 +381,7 @@ function endBoxRound(reason) {
   }
   save();
   render();
-  if (isOver()) setTimeout(gameOver, 900);
+  if (isOver()) later(gameOver, 900);
 }
 
 function renderBox() {
@@ -386,6 +421,10 @@ function renderBox() {
     flip.textContent = `Flip ${[...state.sel].sort((a, b) => a - b).join(' + ')}`;
     flip.disabled = false;
     flip.classList.add('ready');
+  } else if (!ready && state.undo && !state.rolling && !isOver()) {
+    flip.textContent = 'Undo last flip';
+    flip.disabled = false;
+    flip.classList.add('undo');
   } else {
     flip.textContent = 'Flip tiles';
     flip.disabled = true;
@@ -509,12 +548,16 @@ function newGame(names, mode = state.mode) {
   state.dice = null;
   state.selected = null;
   state.undo = null;
+  state.bestIds = null;
+  pending.forEach(clearTimeout);
+  pending = [];
   table.placeDiceInRow();
   save();
   render();
 }
 
 function gameOver() {
+  if (!isOver()) return;
   const best = store.get(BEST_KEY, []);
   const date = new Date().toISOString().slice(0, 10);
   const entries = state.players.map((p, i) => ({ score: totalsOf(p).grand, name: p.name, date, id: Date.now() + i, mode: state.mode }));
@@ -525,6 +568,7 @@ function gameOver() {
     return best.filter((e) => (e.mode || 'kismet') === mid).sort((a, b) => dir * (a.score - b.score)).slice(0, 10);
   });
   store.set(BEST_KEY, kept);
+  state.bestIds = entries.map((e) => e.id);
   const top = kept.filter((e) => (e.mode || 'kismet') === state.mode);
   store.del(SAVE_KEY);
 
@@ -546,6 +590,7 @@ function gameOver() {
     else $('over-detail').textContent = `${m.basicLabel} ${t.basic} · Bonus ${t.bonus} · ${m.lowerLabel} ${t.lower}${t.extra ? ` · 5-Kind bonus ${t.extra}` : ''}`;
   }
   fillBest($('over-best'), top, ids);
+  $('btn-over-undo').hidden = !state.undo;
   $('dlg-over').showModal();
 }
 
@@ -599,9 +644,9 @@ setMode(store.get(MODE_KEY, 'kismet'));
 $('btn-roll').addEventListener('click', doRoll);
 $('btn-score').addEventListener('click', () => {
   sfx.unlock();
+  if ($('btn-score').classList.contains('undo')) return undo();
   if (isBox()) return boxFlip();
-  if ($('btn-score').classList.contains('undo')) undo();
-  else commit();
+  commit();
 });
 $('btn-rules').addEventListener('click', () => $('dlg-rules').showModal());
 $('btn-menu').addEventListener('click', () => $('dlg-menu').showModal());
@@ -616,6 +661,8 @@ $('btn-best').addEventListener('click', () => {
   fillBest($('best-list'), store.get(BEST_KEY, []).filter((e) => (e.mode || 'kismet') === state.mode));
   $('dlg-best').showModal();
 });
+$('btn-undo').addEventListener('click', undo);
+$('btn-over-undo').addEventListener('click', undo);
 $('btn-again').addEventListener('click', () => newGame(state.players.map((p) => p.name), state.mode));
 
 const soundBtn = $('btn-sound');
