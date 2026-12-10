@@ -168,3 +168,13 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
 @media (max-width: 360px) { .row, .row.long { font-size: min(12.5px, calc(1.9 * var(--vh, 1dvh))); } }
 #app > * { flex-shrink: 0; }
 #app > #table { flex-shrink: 1; }
+/* Game-over actions */
+.over-actions .over-label { text-align: center; color: var(--muted); font-size: 13px; margin-top: 14px; }
+.over-actions .over-modes, .over-actions .over-row { display: grid; gap: 8px; }
+.over-actions .over-modes { grid-template-columns: 1fr 1fr 1.25fr; }
+.over-actions .over-row { grid-template-columns: 1.4fr 1fr; }
+.over-actions .over-modes button { margin-top: 6px; font-size: 14px; padding: 0 4px; }
+.over-actions .over-row button { font-size: 14px; }
+#btn-over-undo { margin-top: 10px; }
+@media (max-height: 700px) { #over-best li:nth-child(n+6) { display: none; } }
+.over-row:has(#btn-over-undo[hidden]) { grid-template-columns: 1fr; }

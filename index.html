@@ -150,8 +150,19 @@
     <div class="final" id="over-score">0</div>
     <div id="over-detail" class="detail"></div>
     <ol id="over-best" class="best"></ol>
-    <form method="dialog"><button class="primary" id="btn-again">Play again</button></form>
-    <button type="button" class="secondary" id="btn-over-undo">Undo last move</button>
+    <form method="dialog" class="over-actions">
+      <button class="primary" id="btn-again">Play again</button>
+      <div class="over-label">or start a new game of</div>
+      <div class="over-modes">
+        <button class="secondary" value="kismet">Kismet</button>
+        <button class="secondary" value="classic">Classic</button>
+        <button class="secondary" value="shut">Shut the Box</button>
+      </div>
+      <div class="over-row">
+        <button type="button" class="secondary" id="btn-over-undo">Undo last move</button>
+        <button class="secondary" value="close">Close</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="dlg-best">

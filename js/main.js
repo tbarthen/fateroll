@@ -3,7 +3,7 @@ import { MODES, canMake } from './rules.js';
 import * as sfx from './audio.js';
 
 // Bump with every release (keep in sync with VERSION in sw.js).
-const APP_VERSION = 28;
+const APP_VERSION = 29;
 const VERSION_KEY = 'fateroll.version';
 const MODE_KEY = 'fateroll.mode.v1';
 const SAVE_KEY = 'fateroll.game.v2';
@@ -677,6 +677,11 @@ $('btn-best').addEventListener('click', () => {
 $('btn-undo').addEventListener('click', undo);
 $('btn-over-undo').addEventListener('click', undo);
 $('btn-again').addEventListener('click', () => newGame(state.players.map((p) => p.name), state.mode));
+for (const btn of document.querySelectorAll('.over-modes button')) {
+  btn.addEventListener('click', () => {
+    newGame(state.players.map((p) => p.name), btn.value);
+  });
+}
 
 const soundBtn = $('btn-sound');
 function setSound(on) {
