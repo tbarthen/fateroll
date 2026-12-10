@@ -458,9 +458,12 @@ export class DiceTable {
       const x = (i - (this.active - 1) / 2) * 1.35;
       d.body.position.set(x, DIE / 2, -0.4);
       // Show a variety of faces
-      const q = new CANNON.Quaternion();
-      q.setFromEuler((i * Math.PI) / 2, (i * 0.37) % 1, 0);
-      d.body.quaternion.copy(q);
+      // Each die flat on the felt, with a slight natural twist about the vertical
+      const face = new CANNON.Quaternion();
+      face.setFromEuler((i * Math.PI) / 2, 0, 0);
+      const yaw = new CANNON.Quaternion();
+      yaw.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), [0.06, -0.1, 0.12, -0.05, 0.09][i % 5]);
+      d.body.quaternion.copy(yaw.mult(face));
       d.body.velocity.setZero();
       d.body.angularVelocity.setZero();
       d.ring.visible = false;
