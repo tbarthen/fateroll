@@ -3,7 +3,7 @@ import { MODES, canMake } from './rules.js';
 import * as sfx from './audio.js';
 
 // Bump with every release (keep in sync with VERSION in sw.js).
-const APP_VERSION = 31;
+const APP_VERSION = 32;
 const VERSION_KEY = 'fateroll.version';
 const MODE_KEY = 'fateroll.mode.v1';
 const SAVE_KEY = 'fateroll.game.v2';
@@ -182,7 +182,7 @@ function commit() {
 }
 
 function render() {
-  $('btn-undo').disabled = !state.undo || state.rolling;
+  $('btn-undo').classList.toggle('ready', !!state.undo && !state.rolling);
   if (isBox()) return renderBox();
   const p = player();
   const m = M();
@@ -681,7 +681,12 @@ $('btn-best').addEventListener('click', () => {
   fillBest($('best-list'), store.get(BEST_KEY, []).filter((e) => (e.mode || 'kismet') === state.mode));
   $('dlg-best').showModal();
 });
-$('btn-undo').addEventListener('click', undo);
+$('btn-undo').addEventListener('click', () => {
+  if (state.rolling) return;
+  if (state.undo) return undo();
+  buzz([25, 50, 25, 50, 25]);
+  toast('Nothing to undo');
+});
 $('btn-over-undo').addEventListener('click', undo);
 $('btn-again').addEventListener('click', () => newGame(state.players.map((p) => p.name), state.mode));
 for (const btn of document.querySelectorAll('.over-modes button')) {

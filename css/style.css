@@ -142,7 +142,8 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
 .chip.on { background: var(--gold); color: #2a1d00; border-color: var(--gold); }
 @media (max-width: 360px) { .tile { height: 56px; font-size: 20px; } }
 #btn-over-undo[hidden] { display: none; }
-#btn-undo:disabled { opacity: 0.3; }
+#btn-undo { font-size: 22px; font-weight: 800; line-height: 1; color: var(--muted); opacity: 0.6; }
+#btn-undo.ready { opacity: 1; color: #2a1d00; background: linear-gradient(180deg, var(--gold), var(--gold-dark)); border-color: var(--gold); box-shadow: 0 0 10px rgba(255, 207, 77, 0.45); }
 .meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 420px) {
   .bar { gap: 6px; padding: 8px 8px; }
