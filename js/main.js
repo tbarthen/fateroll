@@ -3,7 +3,7 @@ import { MODES, canMake } from './rules.js';
 import * as sfx from './audio.js';
 
 // Bump with every release (keep in sync with VERSION in sw.js).
-const APP_VERSION = 26;
+const APP_VERSION = 27;
 const VERSION_KEY = 'fateroll.version';
 const MODE_KEY = 'fateroll.mode.v1';
 const SAVE_KEY = 'fateroll.game.v2';
@@ -637,6 +637,19 @@ $('np-start').addEventListener('click', (e) => {
 });
 
 // ---------- Wire up ----------
+// Size the layout to the area actually visible on screen. Some phones report a
+// "viewport height" that runs under the system bars, which made the page scroll.
+function fitViewport() {
+  const h = Math.round(window.visualViewport?.height || window.innerHeight);
+  const st = document.documentElement.style;
+  st.setProperty('--app-h', `${h}px`);
+  st.setProperty('--vh', `${h / 100}px`);
+}
+fitViewport();
+window.addEventListener('resize', fitViewport);
+window.visualViewport?.addEventListener('resize', fitViewport);
+window.addEventListener('orientationchange', () => setTimeout(fitViewport, 300));
+
 buildTiles();
 $('use-one').addEventListener('click', () => { state.oneDie = true; table.setActiveCount(1); save(); render(); });
 $('use-two').addEventListener('click', () => { state.oneDie = false; table.setActiveCount(2); save(); render(); });

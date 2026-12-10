@@ -154,16 +154,17 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
 /* ---------- Fit any screen height ----------
    Everything scales with the visible height; the dice table absorbs what's left and
    gives up space first. Only on very short screens does the page scroll. */
-#app { height: 100vh; height: 100dvh; }
-#table { min-height: clamp(110px, 22dvh, 170px); }
-.row, .row.long { height: clamp(25px, 4.1dvh, 34px); font-size: clamp(12.5px, 1.9dvh, 14.5px); }
-.controls button { height: clamp(42px, 7dvh, 52px); }
-.controls { padding: 2px 12px clamp(4px, 1dvh, 8px); }
-.status { padding: clamp(2px, 0.8dvh, 6px) 12px clamp(2px, 0.5dvh, 4px); min-height: 0; }
-.status .cd { font-size: clamp(16px, 2.6dvh, 20px); }
-.bar { padding-top: clamp(4px, 1dvh, 8px); padding-bottom: clamp(4px, 1dvh, 8px); }
-.card { padding-bottom: clamp(4px, 1.2dvh, 10px); gap: clamp(5px, 1dvh, 8px); }
-.tile { height: clamp(46px, 8.5dvh, 64px); }
-@media (max-width: 360px) { .row, .row.long { font-size: min(12.5px, 1.9dvh); } }
+/* Pinned to the visible area, measured by JS (--app-h); never taller than the screen. */
+#app { position: fixed; top: 0; left: 0; right: 0; height: 100dvh; height: var(--app-h, 100dvh); overflow-y: auto; overscroll-behavior: contain; }
+#table { min-height: clamp(110px, calc(22 * var(--vh, 1dvh)), 170px); }
+.row, .row.long { height: clamp(25px, calc(4.1 * var(--vh, 1dvh)), 34px); font-size: clamp(12.5px, calc(1.9 * var(--vh, 1dvh)), 14.5px); }
+.controls button { height: clamp(42px, calc(7 * var(--vh, 1dvh)), 52px); }
+.controls { padding: 2px 12px clamp(4px, calc(1 * var(--vh, 1dvh)), 8px); }
+.status { padding: clamp(2px, calc(0.8 * var(--vh, 1dvh)), 6px) 12px clamp(2px, calc(0.5 * var(--vh, 1dvh)), 4px); min-height: 0; }
+.status .cd { font-size: clamp(16px, calc(2.6 * var(--vh, 1dvh)), 20px); }
+.bar { padding-top: clamp(4px, calc(1 * var(--vh, 1dvh)), 8px); padding-bottom: clamp(4px, calc(1 * var(--vh, 1dvh)), 8px); }
+.card { padding-bottom: clamp(4px, calc(1.2 * var(--vh, 1dvh)), 10px); gap: clamp(5px, calc(1 * var(--vh, 1dvh)), 8px); }
+.tile { height: clamp(46px, calc(8.5 * var(--vh, 1dvh)), 64px); }
+@media (max-width: 360px) { .row, .row.long { font-size: min(12.5px, calc(1.9 * var(--vh, 1dvh))); } }
 #app > * { flex-shrink: 0; }
 #app > #table { flex-shrink: 1; }
