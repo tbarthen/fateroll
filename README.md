@@ -1,4 +1,4 @@
-# Fateroll
+# Dice Parlor
 
 A 3D dice game PWA using the classic Kismet rules. Physics-driven dice, impact-based sounds, works offline and installs to the home screen.
 

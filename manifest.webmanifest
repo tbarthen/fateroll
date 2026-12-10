@@ -1,7 +1,7 @@
 {
-  "name": "Fateroll",
-  "short_name": "Fateroll",
-  "description": "A 3D dice game with classic Kismet rules.",
+  "name": "Dice Parlor",
+  "short_name": "Dice Parlor",
+  "description": "Three 3D dice games: Kismet, Classic and Shut the Box.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
