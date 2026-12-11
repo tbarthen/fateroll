@@ -179,3 +179,9 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
 #btn-over-undo { margin-top: 10px; }
 @media (max-height: 700px) { #over-best li:nth-child(n+6) { display: none; } }
 .over-row:has(#btn-over-undo[hidden]) { grid-template-columns: 1fr; }
+/* Score preview while a box is picked but not yet taken */
+.row.preview .val { color: var(--gold); font-style: italic; font-weight: 800; border: 1px dashed var(--gold); border-radius: 6px; padding: 0 6px; }
+.row.preview { background: rgba(255, 207, 77, 0.07); }
+.row.preview .name { color: var(--gold); }
+.pv-num { color: var(--gold); font-style: italic; font-weight: 800; }
+.pv-arrow { color: var(--muted); font-weight: 400; }

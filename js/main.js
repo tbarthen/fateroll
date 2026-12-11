@@ -3,7 +3,7 @@ import { MODES, canMake } from './rules.js';
 import * as sfx from './audio.js';
 
 // Bump with every release (keep in sync with VERSION in sw.js).
-const APP_VERSION = 33;
+const APP_VERSION = 34;
 const VERSION_KEY = 'fateroll.version';
 const MODE_KEY = 'fateroll.mode.v1';
 const SAVE_KEY = 'fateroll.game.v2';
@@ -207,13 +207,31 @@ function render() {
     r.title = c.hint;
     r.disabled = used || blocked;
   }
-  if (rows._extra) rows._extra.querySelector('.val').textContent = p.extra ? '+' + p.extra : '';
-  const basicDone = m.categories.filter((c) => c.section === 'basic').every((c) => p.scores[c.id] != null);
-  rows._basic.querySelector('.val').textContent = t.basic;
-  const need = m.bonusTarget - t.basic;
-  rows._bonus.querySelector('.val').textContent = t.bonus ? '+' + t.bonus : basicDone ? '0' : need > 0 ? `${need} to go` : '';
-  rows._grand.querySelector('.val').textContent = t.grand;
-  $('grand').textContent = t.grand;
+  // While a box is picked but not taken, the totals preview what taking it would do.
+  // Preview values are styled differently and vanish if the pick is changed or cleared.
+  let pv = null;
+  let pScores = p.scores;
+  let pExtra = p.extra || 0;
+  if (state.selected && state.dice && !state.rolling) {
+    pScores = { ...p.scores, [state.selected]: m.scoreOf(state.selected, state.dice, p.scores) };
+    pExtra += m.extraFor(state.dice, p.scores);
+    pv = m.totals(pScores, pExtra);
+  }
+  const shown = pv || t;
+  const setTotal = (row, text, changed) => {
+    row.querySelector('.val').textContent = text;
+    row.classList.toggle('preview', !!changed);
+  };
+  if (rows._extra) setTotal(rows._extra, pExtra ? '+' + pExtra : '', pExtra !== (p.extra || 0));
+  const basicDone = m.categories.filter((c) => c.section === 'basic').every((c) => pScores[c.id] != null);
+  setTotal(rows._basic, shown.basic, shown.basic !== t.basic);
+  const need = m.bonusTarget - shown.basic;
+  const bonusText = (b, done, n) => (b ? '+' + b : done ? '0' : n > 0 ? `${n} to go` : '');
+  const oldBonus = bonusText(t.bonus, m.categories.filter((c) => c.section === 'basic').every((c) => p.scores[c.id] != null), m.bonusTarget - t.basic);
+  const newBonus = bonusText(shown.bonus, basicDone, need);
+  setTotal(rows._bonus, newBonus, newBonus !== oldBonus);
+  setTotal(rows._grand, shown.grand, shown.grand !== t.grand);
+  $('grand').innerHTML = pv && pv.grand !== t.grand ? `<span class="pv-num">${pv.grand}</span>` : String(t.grand);
   $('turn').textContent = isOver() ? 'Game over' : `Turn ${Math.min(turnNumber(), m.turns)}/${m.turns}`;
 
   // Player strip (pass-and-play)
@@ -252,6 +270,7 @@ function render() {
   if (isOver()) msg = multi() ? 'Game over' : `Final score <b>${t.grand}</b>`;
   else if (state.rolling) msg = who + 'Rolling…';
   else if (!state.dice) msg = who + (turnNumber() === 1 && !multi() ? `${m.label} rules · tap <b>Roll</b> to start` : 'Tap <b>Roll</b> for your turn');
+  else if (pv) msg = who + `Preview <span class="pv-num">${pv.grand}</span> · tap <b>Take</b> to keep it`;
   else if (allowed) msg = who + 'Joker! Score it in a highlighted box';
   else if (state.rollsLeft > 0) msg = who + 'Hold dice · roll or pick a box';
   else msg = who + 'Last roll · pick a box';
