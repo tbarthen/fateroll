@@ -3,7 +3,7 @@ import { MODES, canMake } from './rules.js';
 import * as sfx from './audio.js';
 
 // Bump with every release (keep in sync with VERSION in sw.js).
-const APP_VERSION = 32;
+const APP_VERSION = 33;
 const VERSION_KEY = 'fateroll.version';
 const MODE_KEY = 'fateroll.mode.v1';
 const SAVE_KEY = 'fateroll.game.v2';
@@ -112,8 +112,16 @@ let pending = [];
 function later(fn, ms) {
   pending.push(setTimeout(fn, ms));
 }
-function snapshot() {
+// Undo is a stack of snapshots taken before each roll, score or flip in the
+// current game, so mistakes can be stepped back one at a time.
+const UNDO_DEPTH = 30;
+function snapshot(kind) {
+  let prev = state.undo;
+  let depth = 1;
+  for (let u = prev; u; u = u.prev) if (++depth > UNDO_DEPTH) { u.prev = null; break; }
   return {
+    kind,
+    prev,
     players: JSON.parse(JSON.stringify(state.players)),
     cur: state.cur,
     rollsLeft: state.rollsLeft,
@@ -142,11 +150,12 @@ function undo() {
   state.selected = u.selected;
   state.sel = new Set(u.sel);
   state.oneDie = u.oneDie;
-  state.undo = null;
+  state.undo = u.prev || null;
   if (isBox()) table.setActiveCount(u.dice ? u.dice.length : u.oneDie ? 1 : 2);
   if (u.dice) table.showValues(u.dice, u.held);
+  else table.placeDiceInRow();
   buzz([15, 60, 15]);
-  toast('Move undone');
+  toast(u.kind === 'roll' ? 'Roll undone' : u.kind === 'flip' ? 'Flip undone' : 'Score undone');
   save();
   render();
 }
@@ -154,7 +163,7 @@ function undo() {
 function commit() {
   const id = state.selected;
   if (!id || !state.dice || state.rolling) return;
-  const snap = snapshot();
+  const snap = snapshot('score');
   buzz([40, 50, 70]); // scored: a firmer double
   const p = player();
   const extra = M().extraFor(state.dice, p.scores);
@@ -229,7 +238,7 @@ function render() {
     score.textContent = `Take ${m.scoreOf(state.selected, state.dice, p.scores)} · ${m.cat(state.selected).name}`;
     score.disabled = false;
     score.classList.add('ready');
-  } else if (!state.dice && state.undo && !state.rolling && !isOver()) {
+  } else if (!state.dice && state.undo?.kind === 'score' && !state.rolling && !isOver()) {
     score.textContent = 'Undo last score';
     score.disabled = false;
     score.classList.add('undo');
@@ -329,11 +338,12 @@ function boxRoll() {
   const p = player();
   if (state.rolling || state.dice || isOver() || p.score != null) return;
   table.setActiveCount(state.oneDie && oneDieAllowed(p) ? 1 : 2);
+  const snap = snapshot('roll');
   if (table.roll()) {
+    state.undo = snap;
     state.preRoll = null;
     state.rolling = true;
     state.sel = new Set();
-    state.undo = null;
     save();
     render();
   }
@@ -355,7 +365,7 @@ function boxSettled() {
 function boxFlip() {
   const p = player();
   if (!state.dice || selSum() !== diceTotal()) return;
-  state.undo = snapshot();
+  state.undo = snapshot('flip');
   buzz([40, 50, 70]);
   for (const n of state.sel) p.tiles[n - 1] = false;
   sfx.dieOnWall(0.5); // wooden clack of the tiles going down
@@ -428,7 +438,7 @@ function renderBox() {
     flip.textContent = `Flip ${[...state.sel].sort((a, b) => a - b).join(' + ')}`;
     flip.disabled = false;
     flip.classList.add('ready');
-  } else if (!ready && state.undo && !state.rolling && !isOver()) {
+  } else if (!ready && state.undo?.kind === 'flip' && !state.rolling && !isOver()) {
     flip.textContent = 'Undo last flip';
     flip.disabled = false;
     flip.classList.add('undo');
@@ -471,13 +481,14 @@ function doRoll() {
   sfx.unlock();
   if (isBox()) return boxRoll();
   if (state.rolling || state.rollsLeft === 0 || isOver()) return;
+  const snap = snapshot('roll');
   if (table.roll()) {
+    state.undo = snap;
     state.preRoll = state.dice ? { dice: state.dice, held: table.held.slice() } : null;
     state.rolling = true;
     state.rollsLeft--;
     state.selected = null;
     state.dice = null;
-    state.undo = null;
     save();
     render();
   }
