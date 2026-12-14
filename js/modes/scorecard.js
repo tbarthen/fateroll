@@ -107,7 +107,7 @@ export function createScorecard(app) {
     }
     app.save();
     app.render();
-    if (isOver()) app.endGameSoon(500);
+    if (isOver()) app.endGameSoon(1500); // let the final box and total show first
   }
 
   const newPlayer = (name) => ({ name, scores: {}, extra: 0 });
@@ -212,6 +212,9 @@ export function createScorecard(app) {
     const t = totals(p);
     return {
       title: isBest ? 'New high score!' : 'Game over',
+      bonus: t.bonus
+        ? `${m.basicLabel} bonus +${t.bonus} · ${t.basic} points`
+        : `No ${m.basicLabel.toLowerCase()} bonus · ${t.basic} of ${m.bonusTarget}`,
       detail: `${m.basicLabel} ${t.basic} · Bonus ${t.bonus} · ${m.lowerLabel} ${t.lower}${t.extra ? ` · 5-Kind bonus ${t.extra}` : ''}`,
     };
   }

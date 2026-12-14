@@ -90,6 +90,8 @@ dialog form button, .menu-list button, #btn-over-undo { width: 100%; height: 46p
 .pip.green { color: var(--green); }
 .final { font-size: 56px; font-weight: 800; text-align: center; color: var(--gold); }
 .detail { text-align: center; color: var(--muted); font-size: 14px; }
+.over-bonus { text-align: center; font-weight: 700; font-size: 16px; margin: 2px 0 4px; }
+.over-bonus[hidden] { display: none; }
 .best { padding-left: 24px; color: var(--muted); }
 .best li { padding: 2px 0; font-variant-numeric: tabular-nums; }
 .best li.me { color: var(--gold); font-weight: 700; }
@@ -173,7 +175,7 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
 .over-actions .over-label { text-align: center; color: var(--muted); font-size: 13px; margin-top: 14px; }
 .over-actions .over-modes, .over-actions .over-row { display: grid; gap: 8px; }
 .over-actions .over-modes { grid-template-columns: 1fr 1fr 1.25fr; }
-.over-actions .over-row { grid-template-columns: 1.4fr 1fr; }
+.over-actions .over-row { grid-template-columns: 1fr 1fr; }
 .over-actions .over-modes button { margin-top: 6px; font-size: 14px; padding: 0 4px; }
 .over-actions .over-row button { font-size: 14px; }
 #btn-over-undo { margin-top: 10px; }

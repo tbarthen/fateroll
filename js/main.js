@@ -103,7 +103,9 @@ function undo() {
 }
 
 // ---------- Rendering: shared header, controls and status ----------
+// What the primary button does when it isn't taking a move.
 let primaryIsUndo = false;
+let primaryIsResults = false;
 
 function render() {
   const g = game();
@@ -130,10 +132,12 @@ function render() {
 
   // The primary button takes the move, or offers to undo the last one between turns.
   primaryIsUndo = !v.action && !state.dice && !state.rolling && !over && state.undo?.kind === g.undoKind;
+  // After the game-over dialog is closed to look at the board, reopen it from here.
+  primaryIsResults = over && !!state.bestIds;
   const btn = $('btn-score');
-  btn.textContent = v.action || (primaryIsUndo ? `Undo last ${g.undoKind}` : v.idleAction);
-  btn.disabled = !v.action && !primaryIsUndo;
-  btn.classList.toggle('ready', !!v.action);
+  btn.textContent = v.action || (primaryIsUndo ? `Undo last ${g.undoKind}` : primaryIsResults ? 'Results' : v.idleAction);
+  btn.disabled = !v.action && !primaryIsUndo && !primaryIsResults;
+  btn.classList.toggle('ready', !!v.action || primaryIsResults);
   btn.classList.toggle('undo', primaryIsUndo);
 
   // Show the values the game counted, so what you see always matches the score.
@@ -160,15 +164,19 @@ function gameOver() {
     $('over-title').textContent = tie ? "It's a tie!" : `${ranked[0].p.name} wins!`;
     $('over-score').textContent = ranked[0].grand;
     $('over-detail').innerHTML = ranked.map((r) => `${esc(r.p.name)}: <b>${r.grand}</b>`).join(' · ');
+    $('over-bonus').hidden = true;
   } else {
     const isBest = top.length > 1 && ids.has(top[0].id);
-    const { title, detail } = g.overText(player(), isBest);
+    const { title, bonus, detail } = g.overText(player(), isBest);
     $('over-title').textContent = title;
+    $('over-bonus').textContent = bonus || '';
+    $('over-bonus').hidden = !bonus;
     $('over-score').textContent = g.totals(player()).grand;
     $('over-detail').textContent = detail;
   }
   fillBest($('over-best'), top, ids);
   $('btn-over-undo').hidden = !state.undo;
+  render(); // the primary button becomes "Results"
   $('dlg-over').showModal();
 }
 
@@ -234,7 +242,11 @@ window.addEventListener('orientationchange', () => setTimeout(fitViewport, 300))
 document.addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
 
 $('btn-roll').addEventListener('click', () => game().roll());
-$('btn-score').addEventListener('click', () => (primaryIsUndo ? undo() : game().primary()));
+$('btn-score').addEventListener('click', () => {
+  if (primaryIsUndo) undo();
+  else if (primaryIsResults) $('dlg-over').showModal();
+  else game().primary();
+});
 $('btn-undo').addEventListener('click', () => {
   if (state.rolling) return;
   if (state.undo) undo();
