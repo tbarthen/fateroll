@@ -1,11 +1,17 @@
-// Offline cache. Bump VERSION whenever files change.
-const VERSION = 'fateroll-v35';
+// Offline cache. Bump VERSION whenever files change: `node scripts/bump-version.mjs`.
+const VERSION = 'fateroll-v36';
 const FILES = [
   './',
   './index.html',
   './manifest.webmanifest',
   './css/style.css',
   './js/main.js',
+  './js/game.js',
+  './js/ui.js',
+  './js/storage.js',
+  './js/version.js',
+  './js/modes/scorecard.js',
+  './js/modes/shutbox.js',
   './js/dice3d.js',
   './js/rules.js',
   './js/audio.js',

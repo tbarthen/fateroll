@@ -1,0 +1,71 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { MODES, basicBonus, canMake, openTiles, openSum, oneDieAllowed } from '../js/rules.js';
+
+const K = MODES.kismet;
+const C = MODES.classic;
+
+test('kismet upper boxes sum matching faces', () => {
+  assert.equal(K.scoreOf('fours', [4, 4, 1, 4, 6], {}), 12);
+  assert.equal(K.scoreOf('aces', [2, 3, 4, 5, 6], {}), 0);
+});
+
+test('kismet two pair same color', () => {
+  assert.equal(K.scoreOf('twoPairSameColor', [3, 3, 4, 4, 1], {}), 15); // green pairs
+  assert.equal(K.scoreOf('twoPairSameColor', [1, 1, 6, 6, 2], {}), 16); // black pairs
+  assert.equal(K.scoreOf('twoPairSameColor', [1, 1, 2, 2, 3], {}), 0); // black + red
+  assert.equal(K.scoreOf('twoPairSameColor', [5, 5, 5, 5, 1], {}), 21); // four of a kind counts
+});
+
+test('kismet flush, full houses, kismet', () => {
+  assert.equal(K.scoreOf('flush', [1, 6, 6, 1, 1], {}), 35);
+  assert.equal(K.scoreOf('flush', [1, 6, 6, 1, 2], {}), 0);
+  assert.equal(K.scoreOf('fullHouse', [2, 2, 3, 3, 3], {}), 13 + 15);
+  assert.equal(K.scoreOf('fullHouseSameColor', [3, 3, 4, 4, 4], {}), 18 + 20);
+  assert.equal(K.scoreOf('fullHouseSameColor', [2, 2, 3, 3, 3], {}), 0);
+  assert.equal(K.scoreOf('kismet', [6, 6, 6, 6, 6], {}), 80);
+  assert.equal(K.scoreOf('straight', [2, 3, 4, 5, 6], {}), 30);
+});
+
+test('kismet basic bonus tiers', () => {
+  assert.deepEqual([62, 63, 70, 71, 77, 78].map(basicBonus), [0, 35, 35, 55, 55, 75]);
+});
+
+test('classic straights and totals', () => {
+  assert.equal(C.scoreOf('smallStraight', [1, 2, 3, 4, 6], {}), 30);
+  assert.equal(C.scoreOf('largeStraight', [1, 2, 3, 4, 6], {}), 0);
+  const t = C.totals({ aces: 3, deuces: 6, treys: 9, fours: 12, fives: 15, sixes: 18, chance: 20 }, 100);
+  assert.deepEqual(t, { basic: 63, bonus: 35, lower: 20, extra: 100, grand: 218 });
+});
+
+test('classic joker rules', () => {
+  const d = [4, 4, 4, 4, 4];
+  // No joker before the 5-of-a-kind box is filled
+  assert.equal(C.allowed(d, {}), null);
+  // Matching upper box open: forced there
+  assert.deepEqual([...C.allowed(d, { fiveKind: 50 })], ['fours']);
+  // Upper used: any open lower box, scoring full value
+  const scores = { fiveKind: 50, fours: 16 };
+  assert.ok(C.allowed(d, scores).has('largeStraight'));
+  assert.equal(C.scoreOf('largeStraight', d, scores), 40);
+  assert.equal(C.extraFor(d, scores), 100);
+  assert.equal(C.extraFor(d, { fiveKind: 0 }), 0); // zeroed box: joker but no bonus
+});
+
+test('celebrations prefer five of a kind and skip used boxes', () => {
+  assert.equal(K.celebration([2, 2, 2, 2, 2], { kismet: 60 }), 'KISMET!');
+  assert.equal(K.celebration([1, 2, 3, 4, 5], {}), 'Straight!');
+  assert.equal(K.celebration([1, 2, 3, 4, 5], { straight: 30 }), null);
+  assert.equal(C.celebration([3, 3, 3, 3, 3], { fiveKind: 50 }), 'FIVE OF A KIND!');
+  assert.equal(C.celebration([1, 1, 2, 2, 2], {}), 'Full house!');
+});
+
+test('shut the box tiles', () => {
+  assert.ok(canMake(8, [1, 3, 4]));
+  assert.ok(!canMake(9, [1, 3, 4]));
+  const tiles = [true, true, true, true, true, true, false, false, false];
+  assert.deepEqual(openTiles(tiles), [1, 2, 3, 4, 5, 6]);
+  assert.equal(openSum(tiles), 21);
+  assert.ok(oneDieAllowed(tiles));
+  assert.ok(!oneDieAllowed(undefined));
+});

@@ -1,6 +1,7 @@
-// Scoring rules for each game mode.
+// Pure game rules (no DOM): scoring for each mode and Shut the Box tile logic.
 // Kismet: original rules with colored dice (1 & 6 black, 2 & 5 red, 3 & 4 green).
 // Classic: the common 13-box five-of-a-kind game with bonus 5-of-a-kinds and joker rules.
+// Shut the Box: tiles 1-9, two dice; score = sum of tiles left up (lower is better).
 
 export const COLOR_OF = { 1: 'black', 2: 'red', 3: 'green', 4: 'green', 5: 'red', 6: 'black' };
 
@@ -97,6 +98,13 @@ function makeMode(def) {
     scoreOf(id, d, scores) {
       return byId[id].score(d, this.jokerActive(d, scores));
     },
+    /** Toast text for a notable roll, or null. Five of a kind always counts; others only if their box is open. */
+    celebration(d, scores) {
+      for (const { id, text } of def.celebrations) {
+        if (id === def.fiveKind ? isFiveKind(d) : byId[id].score(d) && scores[id] == null) return text;
+      }
+      return null;
+    },
     /** Extra bonus earned by scoring these dice (classic: +100 per extra 5-of-a-kind). */
     extraFor(d, scores) {
       return def.joker && isFiveKind(d) && scores[def.joker] === 50 ? 100 : 0;
@@ -119,19 +127,39 @@ function makeMode(def) {
 export const MODES = {
   kismet: makeMode({
     id: 'kismet', label: 'Kismet', turns: 15, colored: true, categories: KISMET_CATS,
-    basicLabel: 'Basic', lowerLabel: 'Kismet', bonus: basicBonus, bonusTarget: 63,
+    basicLabel: 'Basic', lowerLabel: 'Kismet', bonus: basicBonus, bonusTarget: 63, fiveKind: 'kismet',
+    celebrations: [
+      { id: 'kismet', text: 'KISMET!' },
+      { id: 'fullHouseSameColor', text: 'Same-color full house!' },
+      { id: 'fourKind', text: 'Four of a kind!' },
+      { id: 'straight', text: 'Straight!' },
+      { id: 'flush', text: 'Flush!' },
+    ],
   }),
   classic: makeMode({
     id: 'classic', label: 'Classic', turns: 13, colored: false, categories: CLASSIC_CATS,
-    basicLabel: 'Upper', lowerLabel: 'Lower', bonus: (b) => (b >= 63 ? 35 : 0), bonusTarget: 63, joker: 'fiveKind',
+    basicLabel: 'Upper', lowerLabel: 'Lower', bonus: (b) => (b >= 63 ? 35 : 0), bonusTarget: 63, joker: 'fiveKind', fiveKind: 'fiveKind',
+    celebrations: [
+      { id: 'fiveKind', text: 'FIVE OF A KIND!' },
+      { id: 'largeStraight', text: 'Large straight!' },
+      { id: 'fourKind', text: 'Four of a kind!' },
+      { id: 'fullHouse', text: 'Full house!' },
+    ],
   }),
 };
 
-// Shut the Box: tiles 1-9, two dice; score = sum of tiles left up (lower is better).
+// ---------------- Shut the Box ----------------
 MODES.shut = {
   id: 'shut', label: 'Shut the Box', box: true, lowerIsBetter: true, colored: false,
   turns: 1, categories: [], ids: new Set(),
 };
+
+export const TILES = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+/** `tiles[n - 1] === false` means tile n is down. */
+export const openTiles = (tiles) => TILES.filter((n) => tiles?.[n - 1] !== false);
+export const openSum = (tiles) => sum(openTiles(tiles));
+/** One die may be rolled once 7, 8 and 9 are all down. */
+export const oneDieAllowed = (tiles) => [7, 8, 9].every((n) => tiles?.[n - 1] === false);
 
 /** Can some subset of the open tiles add up to exactly `total`? */
 export function canMake(total, open) {
@@ -139,10 +167,3 @@ export function canMake(total, open) {
   for (const t of open) for (const r of [...reach]) if (r + t <= total) reach.add(r + t);
   return reach.has(total);
 }
-
-// Back-compat exports (Kismet)
-export const CATEGORIES = KISMET_CATS;
-export const totals = (scores) => {
-  const t = MODES.kismet.totals(scores);
-  return { ...t, kismet: t.lower };
-};

@@ -1,7 +1,25 @@
 # Dice Parlor
 
-A 3D dice game PWA using the classic Kismet rules. Physics-driven dice, impact-based sounds, works offline and installs to the home screen.
+A 3D dice game PWA with three games: Kismet, Classic (five of a kind) and Shut the Box. Physics-driven dice, impact-based sounds, pass-and-play for up to 4 players, works offline and installs to the home screen.
 
-- Solo score-chasing, 15 turns, 3 rolls per turn, tap dice to hold.
-- No build step: plain HTML/JS with vendored three.js and cannon-es.
+- No build step: plain HTML/JS modules with vendored three.js and cannon-es.
 - Run locally: `python3 -m http.server` in this folder, then open http://localhost:8000.
+- Tests (Node 20+): `npm test`.
+- Release: `npm run bump` raises the version in `version.json`, `js/version.js` and `sw.js` together.
+
+## Code layout
+
+| File | Role |
+| --- | --- |
+| `js/main.js` | Entry point. Shared controls, saving, undo, new game, game over, high scores. |
+| `js/modes/scorecard.js` | Kismet and Classic play (holds, box picking, score preview). |
+| `js/modes/shutbox.js` | Shut the Box play (tiles, one/two dice, end of round). |
+| `js/rules.js` | Pure scoring and tile rules. No DOM; unit-tested. |
+| `js/game.js` | Shared state, undo stack, cancellable delayed actions. |
+| `js/storage.js` | localStorage keys, save validation, high scores. |
+| `js/ui.js` | DOM helpers: toast, haptics, dice glyphs. |
+| `js/version.js` | Version, update checks, service worker registration. |
+| `js/dice3d.js` | three.js + cannon-es dice table. |
+| `js/audio.js` | Procedural Web Audio dice sounds. |
+
+A mode controller (`createScorecard`, `createShutBox`) exposes the same interface: `roll`, `primary`, `onSettled`, `onDieTap`, `render` (returns the text for the shared controls), `restore`, `newPlayer`, `isOver`, `totals`, `overText`. To add a game, add its rules to `js/rules.js`, write a controller in `js/modes/`, and pick it in `game()` in `main.js`.

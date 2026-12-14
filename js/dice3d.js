@@ -311,6 +311,10 @@ export class DiceTable {
   _layoutArena() {
     const w = this.container.clientWidth || 1;
     const h = this.container.clientHeight || 1;
+    // window resize and the ResizeObserver both fire for one change; rebuild once.
+    if (w === this._w && h === this._h) return;
+    this._w = w;
+    this._h = h;
     this.renderer.setSize(w, h, false);
     this.renderer.domElement.style.width = w + 'px';
     this.renderer.domElement.style.height = h + 'px';
@@ -348,6 +352,7 @@ export class DiceTable {
     this.felt.scale.set(hx * 2 + 0.4, hz * 2 + 0.4, 1);
 
     // Rebuild rails & walls
+    for (const m of this.rails.children) m.geometry.dispose(); // free the old rails' GPU buffers
     this.rails.clear();
     for (const b of this.wallBodies) this.world.removeBody(b);
     this.wallBodies = [];
