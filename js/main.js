@@ -51,8 +51,8 @@ const table = new DiceTable($('table'), {
     if (isBox()) return;
     if (isOver()) return;
     if (state.rolling || !state.dice) {
-      // Tap didn't count: say so, so a missed hold is never a surprise.
-      buzz([25, 50, 25, 50, 25]);
+      // Tap didn't count. No buzz: a buzz means "held", so a rejected tap must stay
+      // silent or it reads as a hold. The toast says why.
       toast(state.rolling ? 'Wait for the dice to stop' : 'Roll first');
       return;
     }
@@ -346,7 +346,7 @@ function tapTile(n) {
     state.sel.add(n);
     buzz(40);
   } else {
-    buzz([25, 50, 25, 50, 25]);
+    // Not added: no buzz (a buzz means "picked"), just the reason.
     toast(`That's more than ${diceTotal()}`);
     return;
   }
@@ -714,7 +714,6 @@ $('btn-best').addEventListener('click', () => {
 $('btn-undo').addEventListener('click', () => {
   if (state.rolling) return;
   if (state.undo) return undo();
-  buzz([25, 50, 25, 50, 25]);
   toast('Nothing to undo');
 });
 $('btn-over-undo').addEventListener('click', undo);
