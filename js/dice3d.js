@@ -8,6 +8,9 @@ import * as sfx from './audio.js';
 
 const NUM_DICE = 5;
 const DIE = 1; // die edge length in world units
+// How square a die's top face must be (cosine of its tip from level) to read at a
+// glance. Tipped further (over ~25°) and two faces vie for "up", so it isn't accepted.
+const READABLE_TILT = Math.cos(THREE.MathUtils.degToRad(25));
 // Local face normals -> value. Opposite faces sum to 7.
 // Order matches BoxGeometry material groups: +x, -x, +y, -y, +z, -z
 const FACE_VALUES = [3, 4, 1, 6, 2, 5];
@@ -424,7 +427,7 @@ export class DiceTable {
     d.mesh.visible = false;
     d.ring.visible = false;
     this.held[i] = false;
-    d.body.type = CANNON.Body.STATIC;
+    this._pin(d.body);
     d.body.collisionResponse = false;
     d.body.position.set(30 + i * 3, -20, 0);
     d.body.velocity.setZero();
@@ -442,7 +445,7 @@ export class DiceTable {
         if (i >= this.active) this._park(i);
         else if (i >= prev) {
           const spot = this._freeSpot(i, (i - 1) * 1.3, -0.4);
-          d.body.type = CANNON.Body.STATIC;
+          this._pin(d.body);
           d.body.collisionResponse = true;
           d.body.position.set(spot.x, DIE / 2, spot.z);
           d.mesh.visible = true;
@@ -458,7 +461,7 @@ export class DiceTable {
     this.dice.forEach((d, i) => {
       if (i >= this.active) return this._park(i);
       d.mesh.visible = true;
-      d.body.type = CANNON.Body.STATIC;
+      this._pin(d.body);
       d.body.collisionResponse = true;
       const x = (i - (this.active - 1) / 2) * 1.35;
       d.body.position.set(x, DIE / 2, -0.4);
@@ -541,7 +544,7 @@ export class DiceTable {
       const b = this.dice[a.i].body;
       b.position.set(a.p1.x, a.p1.y, a.p1.z);
       b.quaternion.set(a.q1.x, a.q1.y, a.q1.z, a.q1.w);
-      b.type = CANNON.Body.STATIC;
+      this._pin(b);
       this.dice[a.i].ring.visible = this.held[a.i];
     }
     this.anims = [];
@@ -558,7 +561,7 @@ export class DiceTable {
       const p = isHeld ? this._holdSlot(i) : new THREE.Vector3((i - (this.active - 1) / 2) * 1.3, DIE / 2, -0.6 + (i % 2) * 0.5);
       const q = this._uprightQuat(values[i]);
       if (!isHeld) q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - 0.5) * 0.8));
-      d.body.type = CANNON.Body.STATIC;
+      this._pin(d.body);
       d.body.position.set(p.x, DIE / 2, p.z);
       d.body.quaternion.set(q.x, q.y, q.z, q.w);
       d.body.velocity.setZero();
@@ -585,14 +588,14 @@ export class DiceTable {
     this.dice.forEach((d, i) => {
       if (i >= this.active) return;
       if (this.held[i]) {
-        d.body.type = CANNON.Body.STATIC;
+        this._pin(d.body);
         d.body.velocity.setZero();
         d.body.angularVelocity.setZero();
       } else {
         // lift dice off the table while "shaking"
         d.mesh.visible = false;
         d.ring.visible = false;
-        d.body.type = CANNON.Body.STATIC;
+        this._pin(d.body);
         d.body.position.set(0, -10 - i * 2, 0);
       }
     });
@@ -628,7 +631,42 @@ export class DiceTable {
     this._rollStart = performance.now();
     this._simTime = 0;
     this._calm = 0;
-    this.dice.forEach((d) => { d.still = 0; d.slick = false; d.body.material = this.diceMat; });
+    this.dice.forEach((d) => { d.still = 0; d.stuck = 0; d.nudges = 0; d.slick = false; d.body.material = this.diceMat; });
+  }
+
+  /** Fix a die in place (held, parked or laid out). It must lose its mass too: a static
+   *  body that keeps mass is still treated as movable by the contact solver, so a die
+   *  landing on a held die sank into it and was shoved sideways until it fell off. */
+  _pin(b) {
+    b.type = CANNON.Body.STATIC;
+    b.mass = 0;
+    b.updateMassProperties();
+  }
+
+  /** Push a die stuck tipped toward open felt, a little harder each time. */
+  _nudgeOff(i) {
+    const d = this.dice[i];
+    const b = d.body;
+    d.nudges = (d.nudges || 0) + 1;
+    const spot = this._freeSpot(i, b.position.x, b.position.z);
+    let dx = spot.x - b.position.x;
+    let dz = spot.z - b.position.z;
+    if (Math.hypot(dx, dz) < 0.2) {
+      // No clear spot nearby: head for the middle of the felt, or anywhere if already there.
+      dx = -b.position.x;
+      dz = -b.position.z;
+      if (Math.hypot(dx, dz) < 0.2) {
+        const a = Math.random() * Math.PI * 2;
+        dx = Math.cos(a);
+        dz = Math.sin(a);
+      }
+    }
+    const len = Math.hypot(dx, dz);
+    dx /= len;
+    dz /= len;
+    const speed = Math.min(1.5 + 0.5 * d.nudges, 4);
+    b.velocity.set(dx * speed, 1, dz * speed);
+    b.angularVelocity.set(dz * 4, 0, -dx * 4); // tumble the way it is heading
   }
 
   /** Is this die touching a rail or another die (i.e. possibly leaning on it)? */
@@ -654,12 +692,27 @@ export class DiceTable {
       if (this.held[i] || i >= this.active) return;
       const b = d.body;
       const v2 = b.velocity.lengthSquared(), w2 = b.angularVelocity.lengthSquared();
-      const flat = this.readValue(i).tilt > 0.985 && b.position.y < DIE / 2 + 0.06;
-      // Once a die is found propped it stays slippery until it lies flat (no on/off
-      // stutter); the dice it leans on get looser footing so they can ease apart.
-      if (flat) d.slick = false;
+      const tilt = this.readValue(i).tilt;
+      const level = tilt > 0.985;
+      const flat = level && b.position.y < DIE / 2 + 0.06;
+      // A die propped on an edge gets slippery until it lies level (no on/off stutter);
+      // the dice it leans on get looser footing so they can ease apart. A die lying level
+      // on top of another keeps its grip: slippery, it would glide off as if pushed.
+      if (level) d.slick = false;
       else if (!d.slick && v2 < 1 && w2 < 4 && this._propped(b)) d.slick = true;
       if (flat) { d.still = 0; if (v2 > 0.004 || w2 > 0.01) busy = true; return; }
+      // A die stuck tipped at an angle (on other dice, a rail, anything) can't be read,
+      // so it is never accepted like that: once it stalls, nudge it toward open felt.
+      // Flat on top of another die, or only leaning a little, is fine and reads as it lies.
+      if (tilt < READABLE_TILT) {
+        busy = true;
+        d.stuck = v2 < 0.01 && w2 < 0.04 ? (d.stuck || 0) + 1 : 0;
+        if (d.stuck > 36) {
+          d.stuck = 0;
+          this._nudgeOff(i);
+        }
+        return;
+      }
       d.still = v2 < 0.0004 && w2 < 0.0004 ? (d.still || 0) + 1 : 0;
       if (d.still < 180) busy = true; // ~1.5 s of complete stillness
     });
@@ -676,12 +729,13 @@ export class DiceTable {
     if (++this._calm < 8 && elapsed < 9000) return;
 
     // Dice are read as they lie: whatever face is most nearly up counts, even if the
-    // die is leaning. Only a die that left the table is put back on the felt.
+    // die leans a little or rests on another die. A die that left the table, or is
+    // still tipped too far to read when time runs out, is set down flat showing that face.
     const cocked = [];
     this.dice.forEach((d, i) => {
       if (this.held[i] || i >= this.active) return;
       const p = d.body.position;
-      if (Math.abs(p.x) > this.hx || Math.abs(p.z) > this.hz || p.y < 0) cocked.push(i);
+      if (Math.abs(p.x) > this.hx || Math.abs(p.z) > this.hz || p.y < 0 || this.readValue(i).tilt < READABLE_TILT) cocked.push(i);
     });
 
     for (const i of cocked) {
@@ -762,7 +816,7 @@ export class DiceTable {
         const q = new THREE.Quaternion().slerpQuaternions(a.q0, a.q1, e);
         b.quaternion.set(q.x, q.y, q.z, q.w);
         if (k >= 1) {
-          b.type = CANNON.Body.STATIC;
+          this._pin(b);
           this.dice[a.i].ring.visible = this.held[a.i];
           return false;
         }
