@@ -8,9 +8,10 @@ import * as sfx from './audio.js';
 
 const NUM_DICE = 5;
 const DIE = 1; // die edge length in world units
-// A die tipped less than ~10° from level is lying flat (cosine of its tip from level).
-const LEVEL_TILT = Math.cos(THREE.MathUtils.degToRad(10));
-// Longest a roll may take (simulated time) before any die not yet flat is set down flat.
+// Rolled dice count as stopped below these (squared) linear and angular speeds.
+const SETTLE_V2 = 0.3 * 0.3;
+const SETTLE_W2 = 0.6 * 0.6;
+// Longest a roll may take (simulated time) before the dice are snapped flat regardless.
 const MAX_SETTLE_MS = 4000;
 // Local face normals -> value. Opposite faces sum to 7.
 // Order matches BoxGeometry material groups: +x, -x, +y, -y, +z, -z
@@ -513,14 +514,15 @@ export class DiceTable {
     return q;
   }
 
-  _animateTo(i, pos, quat) {
+  _animateTo(i, pos, quat, { dur = 0.28, hop = 0.6 } = {}) {
     const d = this.dice[i];
     d.body.type = CANNON.Body.KINEMATIC;
     this.anims = this.anims.filter((a) => a.i !== i);
     this.anims.push({
       i,
       t: 0,
-      dur: 0.28,
+      dur,
+      hop,
       p0: new THREE.Vector3().copy(d.body.position),
       p1: pos,
       q0: new THREE.Quaternion().copy(d.body.quaternion),
@@ -620,7 +622,7 @@ export class DiceTable {
     this._rollStart = performance.now();
     this._simTime = 0;
     this._calm = 0;
-    this.dice.forEach((d) => { d.stuck = 0; d.nudges = 0; });
+    this._rolled = toRoll;
   }
 
   /** Fix a die in place (held, parked or laid out). It must lose its mass too: a static
@@ -632,116 +634,61 @@ export class DiceTable {
     b.updateMassProperties();
   }
 
-  /** Push a die stuck tipped toward open felt, a little harder each time. */
-  _nudgeOff(i) {
-    const d = this.dice[i];
-    const b = d.body;
-    d.nudges = (d.nudges || 0) + 1;
-    const spot = this._freeSpot(i, b.position.x, b.position.z);
-    let dx = spot.x - b.position.x;
-    let dz = spot.z - b.position.z;
-    if (Math.hypot(dx, dz) < 0.2) {
-      // No clear spot nearby: head for the middle of the felt, or anywhere if already there.
-      dx = -b.position.x;
-      dz = -b.position.z;
-      if (Math.hypot(dx, dz) < 0.2) {
-        const a = Math.random() * Math.PI * 2;
-        dx = Math.cos(a);
-        dz = Math.sin(a);
-      }
-    }
-    const len = Math.hypot(dx, dz);
-    dx /= len;
-    dz /= len;
-    const speed = Math.min(1.5 + 0.5 * d.nudges, 4);
-    b.velocity.set(dx * speed, 1, dz * speed);
-    b.angularVelocity.set(dz * 4, 0, -dx * 4); // tumble the way it is heading
-  }
-
-  /** Tip a die that has come to rest leaning (on another die, a rail, its own edge)
-   *  over onto its most-upward face, the way a real die drops flat at once. */
-  _tipFlat(i) {
-    const d = this.dice[i];
-    d.nudges = (d.nudges || 0) + 1;
-    const { up, tilt } = this.readValue(i);
-    const axis = new THREE.Vector3().crossVectors(up, new THREE.Vector3(0, 1, 0));
-    if (axis.lengthSq() < 1e-6) return;
-    // Spin it about as fast as it would fall from that angle: gentle when nearly flat.
-    axis.normalize().multiplyScalar(THREE.MathUtils.clamp(Math.acos(tilt) * 9, 3, 7));
-    d.body.angularVelocity.set(axis.x, axis.y, axis.z);
-    // Its top leans toward whatever props it up; ease it away from that as it drops.
-    d.body.velocity.set(-up.x * 3, 0.6, -up.z * 3);
+  /** Orientation that lays a die flat on its face most nearly up, keeping its current yaw. */
+  _flatQuat(i) {
+    const bq = this.dice[i].body.quaternion;
+    const q = new THREE.Quaternion(bq.x, bq.y, bq.z, bq.w);
+    const { up } = this.readValue(i);
+    return new THREE.Quaternion().setFromUnitVectors(up.clone().normalize(), new THREE.Vector3(0, 1, 0)).multiply(q);
   }
 
   _checkSettled() {
-    // Let physics run until every die lies flat (on the felt or on top of another die)
-    // and has visibly stopped. Dice don't rest leaning: one that stalls tipped is tipped
-    // over at once, as a real die would drop, instead of creeping over in slow motion.
+    // Let the rolled dice run until they have all nearly stopped (or time runs out). No die
+    // is re-shaken or nudged: each is then snapped flat onto the face most nearly up, and
+    // read as that face, wherever it came to rest (tilted, leaning on a die or a rail).
     const elapsed = this._simTime * 1000; // simulated ms, pauses with the app
-    let busy = false;
-    this.dice.forEach((d, i) => {
-      if (this.held[i] || i >= this.active) return;
-      const b = d.body;
-      const v2 = b.velocity.lengthSquared(), w2 = b.angularVelocity.lengthSquared();
-      if (this.readValue(i).tilt > LEVEL_TILT) {
-        d.stuck = 0;
-        // Flat and nearly stopped: bleed off the last creep (solver jitter in a stack
-        // otherwise keeps a die gliding imperceptibly for seconds).
-        if (v2 < 0.5 && w2 < 1) {
-          b.velocity.scale(0.8, b.velocity);
-          b.angularVelocity.scale(0.8, b.angularVelocity);
-        }
-        if (v2 > 0.01 || w2 > 0.04) busy = true;
-        return;
-      }
-      busy = true;
-      d.stuck = v2 < 1 && w2 < 4 ? (d.stuck || 0) + 1 : 0;
-      if (d.stuck > 10) {
-        d.stuck = 0;
-        if (d.nudges < 2) this._tipFlat(i);
-        else this._nudgeOff(i); // tipping didn't free it: move it to open felt
-      }
+    const moving = this._rolled.some((i) => {
+      const b = this.dice[i].body;
+      return b.velocity.lengthSquared() > SETTLE_V2 || b.angularVelocity.lengthSquared() > SETTLE_W2;
     });
-    if (busy && elapsed < MAX_SETTLE_MS) {
+    if (moving && elapsed < MAX_SETTLE_MS) {
       this._calm = 0;
       return;
     }
-    if (++this._calm < 8 && elapsed < MAX_SETTLE_MS) return;
+    if (++this._calm < 6 && elapsed < MAX_SETTLE_MS) return;
 
-    // Dice are read as they lie: whatever face is up counts, even on top of another die.
-    // A die that left the table, or is somehow still not flat when time runs out, is set
-    // down flat showing the face most nearly up.
-    const cocked = [];
+    // Snap each rolled die flat on the felt, spaced apart from every other die so none
+    // stays stacked. Dice already lowest keep their spot first; ones on top move aside.
+    const taken = [];
     this.dice.forEach((d, i) => {
-      if (this.held[i] || i >= this.active) return;
-      const p = d.body.position;
-      if (Math.abs(p.x) > this.hx || Math.abs(p.z) > this.hz || p.y < 0 || this.readValue(i).tilt < LEVEL_TILT) cocked.push(i);
+      if (i < this.active && this.held[i]) taken.push({ x: d.body.position.x, z: d.body.position.z });
     });
-
-    for (const i of cocked) {
+    const order = this._rolled.slice().sort((a, b) => this.dice[a].body.position.y - this.dice[b].body.position.y);
+    // Read every die before moving any: the face most nearly up is the result.
+    const values = this.dice.slice(0, this.active).map((_, i) => this.readValue(i).val);
+    for (const i of order) {
       const b = this.dice[i].body;
-      const { val } = this.readValue(i);
-      const q = this._uprightQuat(val).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6.28));
-      const spot = this._freeSpot(i, b.position.x, b.position.z);
-      b.position.set(spot.x, DIE / 2, spot.z);
-      b.quaternion.set(q.x, q.y, q.z, q.w);
+      const q = this._flatQuat(i);
+      const spot = this._freeSpot(i, b.position.x, b.position.z, taken);
+      taken.push(spot);
+      b.velocity.setZero();
+      b.angularVelocity.setZero();
+      this._animateTo(i, new THREE.Vector3(spot.x, DIE / 2, spot.z), q, { dur: 0.16, hop: 0 });
     }
 
     this.rolling = false;
-    this.values = this.dice.slice(0, this.active).map((_, i) => this.readValue(i).val);
-    this.dice.forEach((d, i) => {
-      if (!this.held[i]) {
-        d.body.velocity.setZero();
-        d.body.angularVelocity.setZero();
-      }
-    });
+    this.values = values;
     this.onSettled?.(this.values.slice());
   }
 
   /** Nearest open spot on the felt (not overlapping another die), searching outward. */
-  _freeSpot(i, x0, z0) {
+  _freeSpot(i, x0, z0, taken = null) {
     const minX = -this.hx + 0.7, maxX = this.hx - 0.7, minZ = -this.hz + 0.7, maxZ = this.hz - 1.8;
-    const clear = (x, z) => this.dice.every((d, j) => j === i || Math.hypot(d.body.position.x - x, d.body.position.z - z) > 1.25);
+    // Clear of the given spots, or else of every other die in play as it lies now.
+    const others = taken ?? this.dice
+      .filter((d, j) => j !== i && j < this.active)
+      .map((d) => ({ x: d.body.position.x, z: d.body.position.z }));
+    const clear = (x, z) => others.every((o) => Math.hypot(o.x - x, o.z - z) > 1.25);
     for (let r = 0; r <= 8; r += 0.35) {
       for (let k = 0; k < 16; k++) {
         const a = (k / 16) * Math.PI * 2;
@@ -791,7 +738,7 @@ export class DiceTable {
         const e = 1 - Math.pow(1 - k, 3);
         const b = this.dice[a.i].body;
         const p = new THREE.Vector3().lerpVectors(a.p0, a.p1, e);
-        p.y += Math.sin(k * Math.PI) * 0.6;
+        p.y += Math.sin(k * Math.PI) * a.hop;
         b.position.set(p.x, p.y, p.z);
         const q = new THREE.Quaternion().slerpQuaternions(a.q0, a.q1, e);
         b.quaternion.set(q.x, q.y, q.z, q.w);
