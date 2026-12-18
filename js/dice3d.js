@@ -8,9 +8,10 @@ import * as sfx from './audio.js';
 
 const NUM_DICE = 5;
 const DIE = 1; // die edge length in world units
-// How square a die's top face must be (cosine of its tip from level) to read at a
-// glance. Tipped further (over ~25°) and two faces vie for "up", so it isn't accepted.
-const READABLE_TILT = Math.cos(THREE.MathUtils.degToRad(25));
+// A die tipped less than ~10° from level is lying flat (cosine of its tip from level).
+const LEVEL_TILT = Math.cos(THREE.MathUtils.degToRad(10));
+// Longest a roll may take (simulated time) before any die not yet flat is set down flat.
+const MAX_SETTLE_MS = 4000;
 // Local face normals -> value. Opposite faces sum to 7.
 // Order matches BoxGeometry material groups: +x, -x, +y, -y, +z, -z
 const FACE_VALUES = [3, 4, 1, 6, 2, 5];
@@ -232,20 +233,6 @@ export class DiceTable {
     world.addContactMaterial(new CANNON.ContactMaterial(this.floorMat, this.diceMat, { friction: 0.22, restitution: 0.32 }));
     world.addContactMaterial(new CANNON.ContactMaterial(this.wallMat, this.diceMat, { friction: 0.02, restitution: 0.55 }));
     world.addContactMaterial(new CANNON.ContactMaterial(this.diceMat, this.diceMat, { friction: 0.04, restitution: 0.5 }));
-    // A die propped on its edge against a rail or another die gets frictionless
-    // contacts, so its base slips out and it tips over flat under its own weight.
-    this.slickMat = new CANNON.Material('slick');
-    for (const m of [this.floorMat, this.wallMat, this.diceMat, this.slickMat]) {
-      world.addContactMaterial(new CANNON.ContactMaterial(m, this.slickMat, { friction: 0, restitution: 0.2 }));
-    }
-    // Dice a propped die is leaning on can be eased apart by its weight.
-    this.looseMat = new CANNON.Material('loose');
-    world.addContactMaterial(new CANNON.ContactMaterial(this.floorMat, this.looseMat, { friction: 0.06, restitution: 0.2 }));
-    world.addContactMaterial(new CANNON.ContactMaterial(this.slickMat, this.looseMat, { friction: 0, restitution: 0.2 }));
-    world.addContactMaterial(new CANNON.ContactMaterial(this.diceMat, this.looseMat, { friction: 0.04, restitution: 0.3 }));
-    world.addContactMaterial(new CANNON.ContactMaterial(this.wallMat, this.looseMat, { friction: 0.02, restitution: 0.3 }));
-    world.addContactMaterial(new CANNON.ContactMaterial(this.looseMat, this.looseMat, { friction: 0.04, restitution: 0.3 }));
-
     const floor = new CANNON.Body({ mass: 0, material: this.floorMat });
     floor.addShape(new CANNON.Plane());
     floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
@@ -485,15 +472,17 @@ export class DiceTable {
     const q = new THREE.Quaternion(bq.x, bq.y, bq.z, bq.w);
     let best = -2;
     let val = 1;
+    const up = new THREE.Vector3();
     const v = new THREE.Vector3();
     FACE_AXES.forEach((a, k) => {
       v.copy(a).applyQuaternion(q);
       if (v.y > best) {
         best = v.y;
         val = FACE_VALUES[k];
+        up.copy(v);
       }
     });
-    return { val, tilt: best };
+    return { val, tilt: best, up };
   }
 
   setHeld(i, held) {
@@ -631,7 +620,7 @@ export class DiceTable {
     this._rollStart = performance.now();
     this._simTime = 0;
     this._calm = 0;
-    this.dice.forEach((d) => { d.still = 0; d.stuck = 0; d.nudges = 0; d.slick = false; d.body.material = this.diceMat; });
+    this.dice.forEach((d) => { d.stuck = 0; d.nudges = 0; });
   }
 
   /** Fix a die in place (held, parked or laid out). It must lose its mass too: a static
@@ -669,73 +658,64 @@ export class DiceTable {
     b.angularVelocity.set(dz * 4, 0, -dx * 4); // tumble the way it is heading
   }
 
-  /** Is this die touching a rail or another die (i.e. possibly leaning on it)? */
-  _propped(body) {
-    return this.world.contacts.some((e) => {
-      if (e.bi !== body && e.bj !== body) return false;
-      const o = e.bi === body ? e.bj : e.bi;
-      return o.userData?.kind !== 'floor';
-    });
-  }
-
-  _slickBody(body) {
-    return body.userData?.kind === 'die' && this.dice[body.userData.index].slick;
+  /** Tip a die that has come to rest leaning (on another die, a rail, its own edge)
+   *  over onto its most-upward face, the way a real die drops flat at once. */
+  _tipFlat(i) {
+    const d = this.dice[i];
+    d.nudges = (d.nudges || 0) + 1;
+    const { up, tilt } = this.readValue(i);
+    const axis = new THREE.Vector3().crossVectors(up, new THREE.Vector3(0, 1, 0));
+    if (axis.lengthSq() < 1e-6) return;
+    // Spin it about as fast as it would fall from that angle: gentle when nearly flat.
+    axis.normalize().multiplyScalar(THREE.MathUtils.clamp(Math.acos(tilt) * 9, 3, 7));
+    d.body.angularVelocity.set(axis.x, axis.y, axis.z);
+    // Its top leans toward whatever props it up; ease it away from that as it drops.
+    d.body.velocity.set(-up.x * 3, 0.6, -up.z * 3);
   }
 
   _checkSettled() {
-    // Let physics run until every die is lying flat and still. A die that isn't flat
-    // is still falling (however slowly), so keep simulating; only one that has been
-    // truly motionless for a while (genuinely supported) is accepted as it lies.
+    // Let physics run until every die lies flat (on the felt or on top of another die)
+    // and has visibly stopped. Dice don't rest leaning: one that stalls tipped is tipped
+    // over at once, as a real die would drop, instead of creeping over in slow motion.
     const elapsed = this._simTime * 1000; // simulated ms, pauses with the app
     let busy = false;
     this.dice.forEach((d, i) => {
       if (this.held[i] || i >= this.active) return;
       const b = d.body;
       const v2 = b.velocity.lengthSquared(), w2 = b.angularVelocity.lengthSquared();
-      const tilt = this.readValue(i).tilt;
-      const level = tilt > 0.985;
-      const flat = level && b.position.y < DIE / 2 + 0.06;
-      // A die propped on an edge gets slippery until it lies level (no on/off stutter);
-      // the dice it leans on get looser footing so they can ease apart. A die lying level
-      // on top of another keeps its grip: slippery, it would glide off as if pushed.
-      if (level) d.slick = false;
-      else if (!d.slick && v2 < 1 && w2 < 4 && this._propped(b)) d.slick = true;
-      if (flat) { d.still = 0; if (v2 > 0.004 || w2 > 0.01) busy = true; return; }
-      // A die stuck tipped at an angle (on other dice, a rail, anything) can't be read,
-      // so it is never accepted like that: once it stalls, nudge it toward open felt.
-      // Flat on top of another die, or only leaning a little, is fine and reads as it lies.
-      if (tilt < READABLE_TILT) {
-        busy = true;
-        d.stuck = v2 < 0.01 && w2 < 0.04 ? (d.stuck || 0) + 1 : 0;
-        if (d.stuck > 36) {
-          d.stuck = 0;
-          this._nudgeOff(i);
+      if (this.readValue(i).tilt > LEVEL_TILT) {
+        d.stuck = 0;
+        // Flat and nearly stopped: bleed off the last creep (solver jitter in a stack
+        // otherwise keeps a die gliding imperceptibly for seconds).
+        if (v2 < 0.5 && w2 < 1) {
+          b.velocity.scale(0.8, b.velocity);
+          b.angularVelocity.scale(0.8, b.angularVelocity);
         }
+        if (v2 > 0.01 || w2 > 0.04) busy = true;
         return;
       }
-      d.still = v2 < 0.0004 && w2 < 0.0004 ? (d.still || 0) + 1 : 0;
-      if (d.still < 180) busy = true; // ~1.5 s of complete stillness
+      busy = true;
+      d.stuck = v2 < 1 && w2 < 4 ? (d.stuck || 0) + 1 : 0;
+      if (d.stuck > 10) {
+        d.stuck = 0;
+        if (d.nudges < 2) this._tipFlat(i);
+        else this._nudgeOff(i); // tipping didn't free it: move it to open felt
+      }
     });
-    this.dice.forEach((d) => {
-      const b = d.body;
-      if (d.slick) { b.material = this.slickMat; return; }
-      const leanedOn = this.world.contacts.some((e) => (e.bi === b && this._slickBody(e.bj)) || (e.bj === b && this._slickBody(e.bi)));
-      b.material = leanedOn ? this.looseMat : this.diceMat;
-    });
-    if (busy && elapsed < 9000) {
+    if (busy && elapsed < MAX_SETTLE_MS) {
       this._calm = 0;
       return;
     }
-    if (++this._calm < 8 && elapsed < 9000) return;
+    if (++this._calm < 8 && elapsed < MAX_SETTLE_MS) return;
 
-    // Dice are read as they lie: whatever face is most nearly up counts, even if the
-    // die leans a little or rests on another die. A die that left the table, or is
-    // still tipped too far to read when time runs out, is set down flat showing that face.
+    // Dice are read as they lie: whatever face is up counts, even on top of another die.
+    // A die that left the table, or is somehow still not flat when time runs out, is set
+    // down flat showing the face most nearly up.
     const cocked = [];
     this.dice.forEach((d, i) => {
       if (this.held[i] || i >= this.active) return;
       const p = d.body.position;
-      if (Math.abs(p.x) > this.hx || Math.abs(p.z) > this.hz || p.y < 0 || this.readValue(i).tilt < READABLE_TILT) cocked.push(i);
+      if (Math.abs(p.x) > this.hx || Math.abs(p.z) > this.hz || p.y < 0 || this.readValue(i).tilt < LEVEL_TILT) cocked.push(i);
     });
 
     for (const i of cocked) {
