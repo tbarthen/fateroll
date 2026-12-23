@@ -60,15 +60,12 @@ button:disabled { opacity: 0.45; cursor: default; transform: none !important; }
 .row.long .name { font-size: 0.9em; letter-spacing: -0.025em; }
 .row .val { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 26px; text-align: right; }
 .row { position: relative; transition: background 0.15s; }
-/* Open boxes always stand out, whatever the dice show: lighter, gold edge, bright name and
-   an outlined slot for the score. Used boxes recede. Green means "scores with these dice". */
+/* Two looks only. Unscored: lighter, gold edge, bright name and an outlined slot, whatever
+   the dice show; a gold number in the slot is what these dice would earn. Scored: dim, plain. */
 .row.open { background: #234534; box-shadow: inset 4px 0 0 var(--gold); padding-left: 12px; }
 .row.open .name { color: #fff; font-weight: 700; }
 .row.open .val { color: #fff; background: rgba(0, 0, 0, 0.28); border: 1px solid #7fa08b; border-radius: 6px; min-width: 32px; height: 1.5em; line-height: calc(1.5em - 2px); padding: 0 4px; text-align: center; flex-shrink: 0; }
-.row.open.good { background: #2c7148; }
 .row.open.good .val { color: var(--gold); border-color: var(--gold); font-weight: 800; }
-.row.open.best { background: #35905a; }
-.row.open.best .val { color: #2a1d00; background: var(--gold); }
 .row.used { background: #0c1611; cursor: default; opacity: 1; }
 .row.used .name { color: #84948a; }
 .row.used .name::before { content: '✓ '; color: #4f9e6c; }

@@ -139,15 +139,13 @@ export function createScorecard(app) {
   function renderRows(p, allowed) {
     const m = mode();
     const open = openBoxes(p);
-    const worth = (c) => (canAct() && !(allowed && !allowed.has(c.id)) ? m.scoreOf(c.id, state.dice, p.scores) : null);
-    const best = Math.max(1, ...open.map(worth));
     for (const c of m.categories) {
       const r = rows[c.id];
       const used = p.scores[c.id] != null;
       const blocked = !used && allowed && !allowed.has(c.id);
-      const potential = !used && !blocked && canAct() ? worth(c) : null;
+      const potential = !used && !blocked && canAct() ? m.scoreOf(c.id, state.dice, p.scores) : null;
       r.className = 'row' + (c.name.length > 18 ? ' long' : '') + (used ? ' used' : ' open') + (potential > 0 ? ' good' : '')
-        + (potential === best ? ' best' : '') + (open.length === 1 && !used ? ' last' : '') + (state.selected === c.id ? ' selected' : '');
+        + (open.length === 1 && !used ? ' last' : '') + (state.selected === c.id ? ' selected' : '');
       // A 0 on the card always means a scored 0; an open box worth nothing stays blank
       // (picking it still says "Take 0" on the button).
       r.querySelector('.val').textContent = used ? p.scores[c.id] : potential || '';
