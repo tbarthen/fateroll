@@ -73,13 +73,14 @@ button:disabled { opacity: 0.45; cursor: default; transform: none !important; }
 .row.used .val { color: #fff; font-weight: 800; }
 /* Picked but not taken yet */
 .row.open.selected { box-shadow: inset 0 0 0 3px #fff; }
-/* Like the foot of a receipt: one neutral gray panel, no row lines, a sum line over the Total */
-.totals { margin-top: 6px; background: #3a3f42; border-radius: 12px; }
+/* Like the foot of a receipt: framed in the table's wood color, no row lines, a sum line over
+   the Total. No fill, so a colored row only ever means a scored box. Yellow = not yours yet. */
+.totals { margin-top: 6px; border-radius: 12px; box-shadow: inset 0 0 0 2px #a8683a; }
 .totals:empty { display: none; }
 .totals .row { border: 0; background: none; }
 .totals .row.sub { height: clamp(22px, calc(3.7 * var(--vh, 1dvh)), 31px); }
-.totals .row.sub .name, .totals .row.sub .val { color: #d3d8da; }
-.totals .row.total::before { content: ''; position: absolute; top: 0; left: 10px; right: 10px; border-top: 2px solid #aab1b5; }
+.totals .row.sub .name, .totals .row.sub .val { color: #d9cbb8; }
+.totals .row.total::before { content: ''; position: absolute; top: 0; left: 10px; right: 10px; border-top: 2px solid #a8683a; }
 .totals .row.total .name, .totals .row.total .val { color: #fff; font-size: 1.12em; font-weight: 800; }
 .totals .row.sub.preview .val, .totals .row.total.preview .val { color: var(--gold); }
 .left { text-align: center; color: var(--text); font-size: 13.5px; padding: 6px 10px 0; }
