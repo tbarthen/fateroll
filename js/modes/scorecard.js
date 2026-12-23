@@ -148,7 +148,9 @@ export function createScorecard(app) {
       const potential = !used && !blocked && canAct() ? worth(c) : null;
       r.className = 'row' + (c.name.length > 18 ? ' long' : '') + (used ? ' used' : ' open') + (potential > 0 ? ' good' : '')
         + (potential === best ? ' best' : '') + (open.length === 1 && !used ? ' last' : '') + (state.selected === c.id ? ' selected' : '');
-      r.querySelector('.val').textContent = used ? p.scores[c.id] : potential ?? '';
+      // A 0 on the card always means a scored 0; an open box worth nothing stays blank
+      // (picking it still says "Take 0" on the button).
+      r.querySelector('.val').textContent = used ? p.scores[c.id] : potential || '';
       r.title = c.hint;
       r.disabled = used || blocked;
     }
