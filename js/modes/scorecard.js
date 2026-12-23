@@ -41,10 +41,16 @@ export function createScorecard(app) {
     rows._grand = row(colBasic, null, 'Total', 'total');
   }
 
+  /** Where the joker rule lets this roll be scored. */
+  function jokerPlace(allowed) {
+    const cats = [...allowed].map((id) => mode().cat(id));
+    return cats.length === 1 ? cats[0].name : `the ${cats[0].section === 'basic' ? 'left' : 'right'} column`;
+  }
+
   function pick(id) {
     if (!canAct() || player().scores[id] != null) return;
     const allowed = mode().allowed(state.dice, player().scores);
-    if (allowed && !allowed.has(id)) return;
+    if (allowed && !allowed.has(id)) return toast(`Joker: ${jokerPlace(allowed)}`);
     state.selected = state.selected === id ? null : id;
     buzz(state.selected ? HAPTIC.on : HAPTIC.off);
     app.render();
@@ -136,21 +142,16 @@ export function createScorecard(app) {
   }
 
   // ---------- Rendering ----------
-  function renderRows(p, allowed) {
+  function renderRows(p) {
     const m = mode();
-    const open = openBoxes(p);
     for (const c of m.categories) {
       const r = rows[c.id];
       const used = p.scores[c.id] != null;
-      const blocked = !used && allowed && !allowed.has(c.id);
-      const potential = !used && !blocked && canAct() ? m.scoreOf(c.id, state.dice, p.scores) : null;
-      r.className = 'row' + (c.name.length > 18 ? ' long' : '') + (used ? ' used' : ' open') + (potential > 0 ? ' good' : '')
-        + (open.length === 1 && !used ? ' last' : '') + (state.selected === c.id ? ' selected' : '');
-      // A 0 on the card always means a scored 0; an open box worth nothing stays blank
-      // (picking it still says "Take 0" on the button).
-      r.querySelector('.val').textContent = used ? p.scores[c.id] : potential || '';
+      r.className = 'row' + (c.name.length > 18 ? ' long' : '') + (used ? ' used' : ' open') + (state.selected === c.id ? ' selected' : '');
+      // Unscored boxes stay blank; the Take button says what a picked box would earn.
+      r.querySelector('.val').textContent = used ? p.scores[c.id] : '';
       r.title = c.hint;
-      r.disabled = used || blocked;
+      r.disabled = used;
     }
   }
 
@@ -194,7 +195,7 @@ export function createScorecard(app) {
     const m = mode();
     const p = player();
     const allowed = canAct() ? m.allowed(state.dice, p.scores) : null;
-    renderRows(p, allowed);
+    renderRows(p);
     const { now, preview } = renderTotals(p);
 
     const free = table.held.filter((h) => !h).length;
@@ -203,7 +204,7 @@ export function createScorecard(app) {
     else if (state.rolling) status = 'Rolling…';
     else if (!state.dice) status = turnNumber() === 1 && !multi() ? `${m.label} rules · tap <b>Roll</b> to start` : 'Tap <b>Roll</b> for your turn';
     else if (preview) status = `Preview <span class="pv-num">${preview.grand}</span> · tap <b>Take</b> to keep it`;
-    else if (allowed) status = 'Joker! Score it in a highlighted box';
+    else if (allowed) status = `Joker! Must go in ${jokerPlace(allowed)}`;
     else if (state.rollsLeft > 0) status = 'Hold dice · roll or pick a box';
     else status = 'Last roll · pick a box';
 
