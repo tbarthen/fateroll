@@ -155,6 +155,8 @@ function render() {
   // Show the values the game counted, so what you see always matches the score.
   const counted = state.dice && !state.rolling ? diceGlyphs(state.dice, table.held) : '';
   const who = multi() && !over ? `<b>${esc(p.name)}</b> · ` : '';
+  $('left').innerHTML = v.left || '';
+  $('left').hidden = !v.left;
   $('status').innerHTML = counted + who + v.status;
 }
 

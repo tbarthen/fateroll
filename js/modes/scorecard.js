@@ -10,6 +10,7 @@ export function createScorecard(app) {
   const { table } = app;
   const rows = {};
   const filled = (p) => Object.keys(p.scores).length;
+  const openBoxes = (p) => mode().categories.filter((c) => p.scores[c.id] == null);
   const totals = (p) => mode().totals(p.scores, p.extra || 0);
   const isOver = () => state.players.every((p) => filled(p) >= mode().turns);
   const turnNumber = () => filled(player()) + 1;
@@ -137,13 +138,16 @@ export function createScorecard(app) {
   // ---------- Rendering ----------
   function renderRows(p, allowed) {
     const m = mode();
+    const open = openBoxes(p);
+    const worth = (c) => (canAct() && !(allowed && !allowed.has(c.id)) ? m.scoreOf(c.id, state.dice, p.scores) : null);
+    const best = Math.max(1, ...open.map(worth));
     for (const c of m.categories) {
       const r = rows[c.id];
       const used = p.scores[c.id] != null;
       const blocked = !used && allowed && !allowed.has(c.id);
-      const potential = !used && !blocked && canAct() ? m.scoreOf(c.id, state.dice, p.scores) : null;
-      r.className = 'row' + (c.name.length > 18 ? ' long' : '') + (used ? ' used' : '') + (potential != null ? ' avail' : '')
-        + (potential === 0 ? ' zero' : '') + (state.selected === c.id ? ' selected' : '');
+      const potential = !used && !blocked && canAct() ? worth(c) : null;
+      r.className = 'row' + (c.name.length > 18 ? ' long' : '') + (used ? ' used' : ' open') + (potential > 0 ? ' good' : '')
+        + (potential === best ? ' best' : '') + (open.length === 1 && !used ? ' last' : '') + (state.selected === c.id ? ' selected' : '');
       r.querySelector('.val').textContent = used ? p.scores[c.id] : potential ?? '';
       r.title = c.hint;
       r.disabled = used || blocked;
@@ -177,6 +181,14 @@ export function createScorecard(app) {
     return { now, preview: preview && preview.grand !== now.grand ? preview : null };
   }
 
+  /** Near the end of a game, name the boxes still to fill. */
+  function whatsLeft(p) {
+    const open = openBoxes(p);
+    if (!open.length || open.length > 3) return '';
+    if (open.length === 1) return `Last box: <b>${open[0].name}</b> · ${open[0].hint}`;
+    return `Left: ${open.map((c) => `<b>${c.name}</b>`).join(' · ')}`;
+  }
+
   /** Update the scorecard and describe the shared controls. */
   function render() {
     const m = mode();
@@ -204,6 +216,7 @@ export function createScorecard(app) {
       action: state.selected && state.dice ? `Take ${m.scoreOf(state.selected, state.dice, p.scores)} · ${m.cat(state.selected).name}` : null,
       idleAction: state.dice ? 'Pick a box' : 'Score',
       status,
+      left: whatsLeft(p),
     };
   }
 
