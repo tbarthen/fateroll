@@ -53,30 +53,35 @@ button:disabled { opacity: 0.45; cursor: default; transform: none !important; }
 .controls .secondary.ready { background: #2b6a43; border-color: #3f8f5e; }
 
 .card { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 10px 10px; }
-.col { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.col { min-width: 0; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; padding: 0 10px; height: 31px; background: none; border: 0; border-bottom: 1px solid var(--line); text-align: left; font-size: 13.5px; }
 .row:last-child { border-bottom: 0; }
 .row .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.01em; }
 .row.long .name { font-size: 0.9em; letter-spacing: -0.025em; }
 .row .val { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 26px; text-align: right; }
 .row { position: relative; transition: background 0.15s; }
-/* One color for unscored boxes, one for everything else (scored boxes and totals). Nothing
-   about the dice, the turn or the last box changes a row's color. */
-.col, .row, .row.used, .row.sub, .row.total { background-color: #0c1611; }
-.row.open { background-color: #2f8052; }
+/* Scored box: green with a bold white score. Unscored box: dark, with a bright name; a yellow
+   number is what the current dice would earn there (not yours yet), blank if nothing.
+   Totals aren't boxes, so they sit apart below as plain text. */
+.boxes { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.boxes .row { background-color: #0c1611; }
+.boxes .row:last-child { border-bottom: 0; }
 .row.open .name { color: #fff; font-weight: 700; }
-.row.used { cursor: default; opacity: 1; }
-.row.used .name { color: #9aa89d; }
-.row.used .val { color: #dfe6dc; font-weight: 600; }
-/* Picked but not taken yet: an outline, same color */
+.row.open .val { color: var(--gold); font-weight: 800; }
+.boxes .row.used { background-color: #2f8052; cursor: default; opacity: 1; }
+.row.used .name { color: #fff; font-weight: 500; }
+.row.used .val { color: #fff; font-weight: 800; }
+/* Picked but not taken yet */
 .row.open.selected { box-shadow: inset 0 0 0 3px #fff; }
-.left { text-align: center; color: var(--gold); font-size: 13.5px; padding: 6px 10px 0; }
+.totals { margin-top: 5px; }
+.totals .row { border: 0; }
+.left { text-align: center; color: var(--text); font-size: 13.5px; padding: 6px 10px 0; }
 .left b { color: #fff; }
 .row.total { font-weight: 700; cursor: default; }
 .row.sub { cursor: default; color: var(--muted); }
 .row.sub .name, .row.sub .val { font-size: 0.88em; font-weight: 500; }
 .row.flash { animation: flash 0.6s ease-out; }
-@keyframes flash { from { background: #5c8a2b; } to { background: transparent; } }
+@keyframes flash { from { background-color: #7fd6a3; } }
 
 dialog { border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--text); padding: 18px 20px; max-width: min(440px, calc(100vw - 32px)); max-height: 85dvh; overflow: auto; }
 dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
@@ -184,7 +189,6 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
 .over-row:has(#btn-over-undo[hidden]) { grid-template-columns: 1fr; }
 /* Score preview while a box is picked but not yet taken */
 .row.preview .val { color: var(--gold); font-style: italic; font-weight: 800; border: 1px dashed var(--gold); border-radius: 6px; padding: 0 6px; }
-.row.preview .name { color: var(--gold); }
 .pv-num { color: var(--gold); font-style: italic; font-weight: 800; }
 .pv-arrow { color: var(--muted); font-weight: 400; }
 /* Narrow phones: keep the score readable beside five header buttons */

@@ -34,11 +34,18 @@ export function createScorecard(app) {
       parent.appendChild(b);
       return b;
     };
-    for (const c of m.categories) rows[c.id] = row(c.section === 'basic' ? colBasic : colLower, c.id, c.name);
-    if (m.joker) rows._extra = row(colLower, null, '5-Kind bonus', 'sub');
-    rows._basic = row(colBasic, null, `${m.basicLabel} total`, 'sub');
-    rows._bonus = row(colBasic, null, 'Bonus', 'sub');
-    rows._grand = row(colBasic, null, 'Total', 'total');
+    const part = (col, cls) => {
+      const div = document.createElement('div');
+      div.className = cls;
+      return col.appendChild(div);
+    };
+    const boxes = { basic: part(colBasic, 'boxes'), lower: part(colLower, 'boxes') };
+    const sums = { basic: part(colBasic, 'totals'), lower: part(colLower, 'totals') };
+    for (const c of m.categories) rows[c.id] = row(boxes[c.section], c.id, c.name);
+    if (m.joker) rows._extra = row(sums.lower, null, '5-Kind bonus', 'sub');
+    rows._basic = row(sums.basic, null, `${m.basicLabel} total`, 'sub');
+    rows._bonus = row(sums.basic, null, 'Bonus', 'sub');
+    rows._grand = row(sums.basic, null, 'Total', 'total');
   }
 
   /** Where the joker rule lets this roll be scored. */
@@ -142,14 +149,15 @@ export function createScorecard(app) {
   }
 
   // ---------- Rendering ----------
-  function renderRows(p) {
+  function renderRows(p, allowed) {
     const m = mode();
     for (const c of m.categories) {
       const r = rows[c.id];
       const used = p.scores[c.id] != null;
       r.className = 'row' + (c.name.length > 18 ? ' long' : '') + (used ? ' used' : ' open') + (state.selected === c.id ? ' selected' : '');
-      // Unscored boxes stay blank; the Take button says what a picked box would earn.
-      r.querySelector('.val').textContent = used ? p.scores[c.id] : '';
+      // A 0 always means a scored 0: an unscored box these dice earn nothing in stays blank.
+      const potential = !used && canAct() && (!allowed || allowed.has(c.id)) ? m.scoreOf(c.id, state.dice, p.scores) : 0;
+      r.querySelector('.val').textContent = used ? p.scores[c.id] : potential || '';
       r.title = c.hint;
       r.disabled = used;
     }
@@ -195,7 +203,7 @@ export function createScorecard(app) {
     const m = mode();
     const p = player();
     const allowed = canAct() ? m.allowed(state.dice, p.scores) : null;
-    renderRows(p);
+    renderRows(p, allowed);
     const { now, preview } = renderTotals(p);
 
     const free = table.held.filter((h) => !h).length;
