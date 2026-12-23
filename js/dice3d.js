@@ -1,23 +1,13 @@
-// 3D dice table: three.js rendering + cannon-es physics.
+// 3D dice table: three.js rendering, playing back throws worked out by roll-sim.js.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
-import * as CANNON from '../vendor/cannon-es.js';
+import { RollSimulator, DIE, STEP, STRIDE } from './roll-sim.js';
 import { COLOR_OF } from './rules.js';
 import * as sfx from './audio.js';
 
 const NUM_DICE = 5;
-const DIE = 1; // die edge length in world units
-// A die is nearly motionless below these (squared) linear and angular speeds...
-const SETTLE_V2 = 0.15 * 0.15;
-const SETTLE_W2 = 0.3 * 0.3;
-// ...and must stay so this long (simulated seconds) before it is snapped flat. A die
-// falling or tipping over is only that slow for an instant, so it is never caught.
-const STILL_S = 0.18;
-// How long the snap takes: the die is eased flat by rotation alone.
-const SNAP_S = 0.2;
-// Longest a roll may take (simulated time) before the dice are snapped flat regardless.
-const MAX_SETTLE_MS = 4000;
+const SHAKE_MS = 520; // dice are shaken out of sight this long before a throw
 // Local face normals -> value. Opposite faces sum to 7.
 // Order matches BoxGeometry material groups: +x, -x, +y, -y, +z, -z
 const FACE_VALUES = [3, 4, 1, 6, 2, 5];
@@ -26,6 +16,7 @@ const FACE_AXES = [
   new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
   new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1),
 ];
+const UP = new THREE.Vector3(0, 1, 0);
 const PIP_COLORS = { black: '#101010', red: '#a50d17', green: '#06602c' };
 
 const PIP_LAYOUT = {
@@ -126,7 +117,6 @@ export class DiceTable {
 
     this._initRenderer();
     this._initScene();
-    this._initPhysics();
     this._createDice();
     this._layoutArena();
     this.placeDiceInRow();
@@ -137,7 +127,6 @@ export class DiceTable {
     this.renderer.domElement.addEventListener('pointerdown', (e) => this._onPointer(e));
 
     this._last = performance.now();
-    this._acc = 0;
     this.renderer.setAnimationLoop(() => this._tick());
   }
 
@@ -228,28 +217,7 @@ export class DiceTable {
     this.scene = scene;
   }
 
-  _initPhysics() {
-    const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -48, 0) });
-    world.allowSleep = false; // sleeping froze dice mid-topple
-    world.broadphase = new CANNON.SAPBroadphase(world);
-    world.solver.iterations = 20;
-    this.diceMat = new CANNON.Material('dice');
-    this.floorMat = new CANNON.Material('floor');
-    this.wallMat = new CANNON.Material('wall');
-    world.addContactMaterial(new CANNON.ContactMaterial(this.floorMat, this.diceMat, { friction: 0.22, restitution: 0.32 }));
-    world.addContactMaterial(new CANNON.ContactMaterial(this.wallMat, this.diceMat, { friction: 0.02, restitution: 0.55 }));
-    world.addContactMaterial(new CANNON.ContactMaterial(this.diceMat, this.diceMat, { friction: 0.04, restitution: 0.5 }));
-    const floor = new CANNON.Body({ mass: 0, material: this.floorMat });
-    floor.addShape(new CANNON.Plane());
-    floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
-    floor.userData = { kind: 'floor' };
-    world.addBody(floor);
-    this.world = world;
-    this.wallBodies = [];
-  }
-
   _createDice() {
-    const DIE_SHAPE = new CANNON.Box(new CANNON.Vec3(DIE / 2, DIE / 2, DIE / 2));
     const geo = new RoundedBoxGeometry(DIE, DIE, DIE, 5, 0.13);
     this.dice = [];
     for (let i = 0; i < NUM_DICE; i++) {
@@ -275,33 +243,16 @@ export class DiceTable {
       ring.visible = false;
       this.scene.add(ring);
 
-      const body = new CANNON.Body({
-        mass: 1,
-        material: this.diceMat,
-        shape: DIE_SHAPE,
-        sleepSpeedLimit: 0.25,
-        sleepTimeLimit: 0.2,
-        linearDamping: 0.05,
-        angularDamping: 0.08,
-      });
-      body.userData = { kind: 'die', index: i };
-      body.addEventListener('collide', (e) => this._onCollide(body, e));
-      this.world.addBody(body);
-      this.dice.push({ mesh, body, ring });
+      // pos and quat are where the die is; the mesh is synced to them each frame.
+      this.dice.push({ mesh, ring, pos: new THREE.Vector3(), quat: new THREE.Quaternion() });
     }
   }
 
-  _onCollide(body, e) {
-    if (!this.rolling) return;
-    const other = e.body === body ? e.target : e.body;
-    const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
-    const kind = other.userData?.kind;
-    if (v > 4) sfx.buzz(v);
-    if (kind === 'die') {
-      // Each die-die contact fires on both bodies; only sound it once.
-      if (body.userData.index < other.userData.index) sfx.dieOnDie(v / 9);
-    } else if (kind === 'wall') sfx.dieOnWall(v / 12);
-    else sfx.dieOnTable(v / 10);
+  _playHit({ kind, speed }) {
+    if (speed > 4) sfx.buzz(speed);
+    if (kind === 'die') sfx.dieOnDie(speed / 9);
+    else if (kind === 'wall') sfx.dieOnWall(speed / 12);
+    else sfx.dieOnTable(speed / 10);
   }
 
   _layoutArena() {
@@ -347,11 +298,9 @@ export class DiceTable {
 
     this.felt.scale.set(hx * 2 + 0.4, hz * 2 + 0.4, 1);
 
-    // Rebuild rails & walls
+    // Rebuild rails
     for (const m of this.rails.children) m.geometry.dispose(); // free the old rails' GPU buffers
     this.rails.clear();
-    for (const b of this.wallBodies) this.world.removeBody(b);
-    this.wallBodies = [];
     const railW = 0.6;
     const railH = 1.0;
     const addRail = (x, z, sx, sz) => {
@@ -366,34 +315,25 @@ export class DiceTable {
     addRail(-hx - railW / 2, 0, railW, hz * 2);
     addRail(hx + railW / 2, 0, railW, hz * 2);
 
-    const addWall = (pos, euler) => {
-      const b = new CANNON.Body({ mass: 0, material: this.wallMat });
-      b.addShape(new CANNON.Plane());
-      b.position.set(...pos);
-      b.quaternion.setFromEuler(...euler);
-      b.userData = { kind: 'wall' };
-      this.world.addBody(b);
-      this.wallBodies.push(b);
-    };
-    addWall([0, 0, -hz], [0, 0, 0]);
-    addWall([0, 0, hz], [0, Math.PI, 0]);
-    addWall([-hx, 0, 0], [0, Math.PI / 2, 0]);
-    addWall([hx, 0, 0], [0, -Math.PI / 2, 0]);
-    addWall([0, 9, 0], [Math.PI / 2, 0, 0]); // ceiling
-
-    // Keep held dice in their hold slots after a resize.
-    this.dice.forEach((d, i) => {
-      if (i >= this.active) return;
-      if (this.held[i]) {
-        const p = this._holdSlot(i);
-        d.body.position.set(p.x, DIE / 2, p.z);
-      } else if (Math.abs(d.body.position.x) > hx - 0.5 || Math.abs(d.body.position.z) > hz - 0.5) {
-        d.body.position.x = THREE.MathUtils.clamp(d.body.position.x, -hx + 0.6, hx - 0.6);
-        d.body.position.z = THREE.MathUtils.clamp(d.body.position.z, -hz + 0.6, hz - 2);
-      }
-      d.body.wakeUp();
-    });
+    // A throw not yet shown is worked out again for the new table; one being shown
+    // finishes first and is fitted afterwards.
+    if (this._sim) this._sim = this._newSim();
+    if (this._throw) this._throw.refit = true;
+    else this._fitDice();
     this.dirty = true;
+  }
+
+  /** After a resize: held dice back in their slots, and any die off the felt back onto it. */
+  _fitDice() {
+    this._finishAnims();
+    for (let i = 0; i < this.active; i++) {
+      const { pos } = this.dice[i];
+      if (this.held[i]) pos.copy(this._holdSlot(i));
+      else if (Math.abs(pos.x) > this.hx - 0.5 || Math.abs(pos.z) > this.hz - 0.5) {
+        const spot = this._freeSpot(i, pos.x, pos.z);
+        pos.set(spot.x, DIE / 2, spot.z);
+      }
+    }
   }
 
   _holdSlot(i) {
@@ -420,11 +360,7 @@ export class DiceTable {
     d.mesh.visible = false;
     d.ring.visible = false;
     this.held[i] = false;
-    this._pin(d.body);
-    d.body.collisionResponse = false;
-    d.body.position.set(30 + i * 3, -20, 0);
-    d.body.velocity.setZero();
-    d.body.angularVelocity.setZero();
+    d.pos.set(30 + i * 3, -20, 0);
   }
 
   /** Number of dice in play (1-5). */
@@ -438,9 +374,7 @@ export class DiceTable {
         if (i >= this.active) this._park(i);
         else if (i >= prev) {
           const spot = this._freeSpot(i, (i - 1) * 1.3, -0.4);
-          this._pin(d.body);
-          d.body.collisionResponse = true;
-          d.body.position.set(spot.x, DIE / 2, spot.z);
+          d.pos.set(spot.x, DIE / 2, spot.z);
           d.mesh.visible = true;
         }
       });
@@ -454,41 +388,31 @@ export class DiceTable {
     this.dice.forEach((d, i) => {
       if (i >= this.active) return this._park(i);
       d.mesh.visible = true;
-      this._pin(d.body);
-      d.body.collisionResponse = true;
       const x = (i - (this.active - 1) / 2) * 1.35;
-      d.body.position.set(x, DIE / 2, -0.4);
+      d.pos.set(x, DIE / 2, -0.4);
       // Show a variety of faces
       // Each die flat on the felt, with a slight natural twist about the vertical
-      const face = new CANNON.Quaternion();
-      face.setFromEuler((i * Math.PI) / 2, 0, 0);
-      const yaw = new CANNON.Quaternion();
-      yaw.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), [0.06, -0.1, 0.12, -0.05, 0.09][i % 5]);
-      d.body.quaternion.copy(yaw.mult(face));
-      d.body.velocity.setZero();
-      d.body.angularVelocity.setZero();
+      const yaw = [0.06, -0.1, 0.12, -0.05, 0.09][i % 5];
+      d.quat.setFromAxisAngle(UP, yaw).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (i * Math.PI) / 2));
       d.ring.visible = false;
     });
     this.held.fill(false);
     this.dirty = true;
   }
 
+  /** The value on the face pointing up. */
   readValue(i) {
-    const bq = this.dice[i].body.quaternion;
-    const q = new THREE.Quaternion(bq.x, bq.y, bq.z, bq.w);
     let best = -2;
     let val = 1;
-    const up = new THREE.Vector3();
     const v = new THREE.Vector3();
     FACE_AXES.forEach((a, k) => {
-      v.copy(a).applyQuaternion(q);
+      v.copy(a).applyQuaternion(this.dice[i].quat);
       if (v.y > best) {
         best = v.y;
         val = FACE_VALUES[k];
-        up.copy(v);
       }
     });
-    return { val, tilt: best, up };
+    return val;
   }
 
   setHeld(i, held) {
@@ -498,16 +422,22 @@ export class DiceTable {
     if (held) {
       const target = this._holdSlot(i);
       // Snap orientation to the face currently up, with a straight yaw
-      const { val } = this.readValue(i);
+      const val = this.readValue(i);
       const q = this._uprightQuat(val);
       this._animateTo(i, target, q);
+      // A die that came to rest where this one is headed makes room for it.
+      this.dice.forEach((o, j) => {
+        if (j === i || j >= this.active || this.held[j] || this._dest(j).distanceTo(target) > DIE * 1.2) return;
+        const spot = this._freeSpot(j, o.pos.x, this.hz - 2.1);
+        this._animateTo(j, new THREE.Vector3(spot.x, DIE / 2, spot.z), o.quat.clone());
+      });
     } else {
       // Move it back out onto the table so it's obvious it will be rolled again.
       d.ring.visible = false;
-      const p = d.body.position;
+      const p = d.pos;
       const spot = this._freeSpot(i, p.x, this.hz - 2.1);
-      const { val } = this.readValue(i);
-      const q = this._uprightQuat(val).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - 0.5) * 0.6));
+      const val = this.readValue(i);
+      const q = this._uprightQuat(val).premultiply(new THREE.Quaternion().setFromAxisAngle(UP, (Math.random() - 0.5) * 0.6));
       this._animateTo(i, new THREE.Vector3(spot.x, DIE / 2, spot.z), q);
     }
   }
@@ -515,33 +445,20 @@ export class DiceTable {
   _uprightQuat(val) {
     const k = FACE_VALUES.indexOf(val);
     const from = FACE_AXES[k];
-    const q = new THREE.Quaternion().setFromUnitVectors(from, new THREE.Vector3(0, 1, 0));
+    const q = new THREE.Quaternion().setFromUnitVectors(from, UP);
     return q;
   }
 
-  _animateTo(i, pos, quat, { dur = 0.28, hop = 0.6, ease = 'out' } = {}) {
+  _animateTo(i, pos, quat) {
     const d = this.dice[i];
-    d.body.type = CANNON.Body.KINEMATIC;
     this.anims = this.anims.filter((a) => a.i !== i);
-    this.anims.push({
-      i,
-      t: 0,
-      dur,
-      hop,
-      ease,
-      p0: new THREE.Vector3().copy(d.body.position),
-      p1: pos,
-      q0: new THREE.Quaternion().copy(d.body.quaternion),
-      q1: quat,
-    });
+    this.anims.push({ i, t: 0, dur: 0.28, hop: 0.6, p0: d.pos.clone(), p1: pos, q0: d.quat.clone(), q1: quat });
   }
 
   _finishAnims() {
     for (const a of this.anims) {
-      const b = this.dice[a.i].body;
-      b.position.set(a.p1.x, a.p1.y, a.p1.z);
-      b.quaternion.set(a.q1.x, a.q1.y, a.q1.z, a.q1.w);
-      this._pin(b);
+      this.dice[a.i].pos.copy(a.p1);
+      this.dice[a.i].quat.copy(a.q1);
       this.dice[a.i].ring.visible = this.held[a.i];
     }
     this.anims = [];
@@ -552,17 +469,13 @@ export class DiceTable {
     this._finishAnims();
     this.dice.forEach((d, i) => {
       if (i >= this.active || values[i] == null) return this._park(i);
-      d.body.collisionResponse = true;
       const isHeld = !!held[i];
       this.held[i] = isHeld;
       const p = isHeld ? this._holdSlot(i) : new THREE.Vector3((i - (this.active - 1) / 2) * 1.3, DIE / 2, -0.6 + (i % 2) * 0.5);
       const q = this._uprightQuat(values[i]);
-      if (!isHeld) q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - 0.5) * 0.8));
-      this._pin(d.body);
-      d.body.position.set(p.x, DIE / 2, p.z);
-      d.body.quaternion.set(q.x, q.y, q.z, q.w);
-      d.body.velocity.setZero();
-      d.body.angularVelocity.setZero();
+      if (!isHeld) q.premultiply(new THREE.Quaternion().setFromAxisAngle(UP, (Math.random() - 0.5) * 0.8));
+      d.pos.set(p.x, DIE / 2, p.z);
+      d.quat.copy(q);
       d.mesh.visible = true;
       d.ring.visible = isHeld;
     });
@@ -577,147 +490,75 @@ export class DiceTable {
     if (!toRoll.length) return false;
     this._finishAnims();
     this.rolling = true;
-    this._rollStart = 0;
-    this._simTime = 0;
+    this._rolled = toRoll;
+    this._thrownAt = performance.now() + SHAKE_MS;
+    this._sim = this._newSim();
     sfx.rattle(toRoll.length);
 
-    // Held dice become static obstacles in the hold row
-    this.dice.forEach((d, i) => {
-      if (i >= this.active) return;
-      if (this.held[i]) {
-        this._pin(d.body);
-        d.body.velocity.setZero();
-        d.body.angularVelocity.setZero();
-      } else {
-        // lift dice off the table while "shaking"
-        d.mesh.visible = false;
-        d.ring.visible = false;
-        this._pin(d.body);
-        d.body.position.set(0, -10 - i * 2, 0);
-      }
-    });
-
-    setTimeout(() => this._throw(toRoll), 520);
+    // Out of sight (in the hand) until thrown
+    for (const i of toRoll) {
+      const d = this.dice[i];
+      d.mesh.visible = false;
+      d.ring.visible = false;
+      d.pos.set(0, -10 - i * 2, 0);
+    }
+    this.dirty = true;
     return true;
   }
 
-  _throw(toRoll) {
-    const fromRight = Math.random() < 0.5;
-    const side = fromRight ? 1 : -1;
-    toRoll.forEach((i, k) => {
-      const d = this.dice[i];
-      const b = d.body;
-      b.type = CANNON.Body.DYNAMIC;
-      b.mass = 1;
-      b.updateMassProperties();
-      const zSpan = Math.min(this.hz - 1.6, 2.2);
-      b.position.set(
-        side * (this.hx - 0.75 - (k % 2) * 0.9),
-        1.3 + (k % 3) * 0.35 + Math.random() * 0.3,
-        -zSpan + (k / Math.max(1, toRoll.length - 1)) * zSpan * 1.6 + (Math.random() - 0.5) * 0.4,
-      );
-      const q = new CANNON.Quaternion();
-      q.setFromEuler(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28);
-      b.quaternion.copy(q);
-      const speed = 5 + Math.random() * 6 + this.hx * 0.5;
-      b.velocity.set(-side * speed, -1 - Math.random() * 2, (Math.random() - 0.5) * 6);
-      b.angularVelocity.set((Math.random() - 0.5) * 30, (Math.random() - 0.5) * 24, (Math.random() - 0.5) * 30);
-      b.wakeUp();
-      d.mesh.visible = true;
+  /** A simulator for the dice being rolled, with the held dice in the way. */
+  _newSim() {
+    const held = this.held.flatMap((h, i) => (h && i < this.active ? [this._holdSlot(i)] : []));
+    return new RollSimulator({ hx: this.hx, hz: this.hz, count: this._rolled.length, held });
+  }
+
+  /** Move a roll on by dt seconds: first shaking (while a clean throw is found), then the throw. */
+  _advanceRoll(dt) {
+    if (this._sim) {
+      const shaking = performance.now() < this._thrownAt;
+      // A few ms per frame is plenty; once the shake is over, work harder so nobody waits.
+      const result = this._sim.run(shaking ? 6 : 24);
+      if (!result || shaking) return;
+      this._sim = null;
+      this._throw = { ...result, t: 0, hit: 0 };
+      for (const i of this._rolled) this.dice[i].mesh.visible = true;
+      dt = 0;
+    }
+
+    const { frames, hits } = this._throw;
+    this._throw.t += dt;
+    const at = Math.min(this._throw.t / STEP, frames.length - 1);
+    const f = Math.floor(at);
+    const a = frames[f];
+    const b = frames[Math.min(f + 1, frames.length - 1)];
+    const q = new THREE.Quaternion();
+    this._rolled.forEach((i, k) => {
+      const { pos, quat } = this.dice[i];
+      const o = k * STRIDE;
+      pos.fromArray(a, o).lerp(new THREE.Vector3().fromArray(b, o), at - f);
+      quat.fromArray(a, o + 3).slerp(q.fromArray(b, o + 3), at - f);
     });
-    this._rollStart = performance.now();
-    this._simTime = 0;
-    this._lastCheck = 0;
-    this._rolled = toRoll;
-    this.dice.forEach((d) => { d.still = 0; d.snapped = false; });
-  }
+    while (this._throw.hit < hits.length && hits[this._throw.hit].frame <= at) this._playHit(hits[this._throw.hit++]);
+    if (at < frames.length - 1) return;
 
-  /** Fix a die in place (held, parked or laid out). It must lose its mass too: a static
-   *  body that keeps mass is still treated as movable by the contact solver, so a die
-   *  landing on a held die sank into it and was shoved sideways until it fell off. */
-  _pin(b) {
-    b.type = CANNON.Body.STATIC;
-    b.mass = 0;
-    b.updateMassProperties();
-  }
-
-  /** Orientation that lays a die flat on its face most nearly up, keeping its current yaw. */
-  _flatQuat(i) {
-    const bq = this.dice[i].body.quaternion;
-    const q = new THREE.Quaternion(bq.x, bq.y, bq.z, bq.w);
-    const { up } = this.readValue(i);
-    return new THREE.Quaternion().setFromUnitVectors(up.clone().normalize(), new THREE.Vector3(0, 1, 0)).multiply(q);
-  }
-
-  /** Ease a die that has come to rest flat onto its face most nearly up, by rotation
-   *  only: it stays where it lies, just settling down onto the felt (or the die under it). */
-  _snap(i) {
-    const d = this.dice[i];
-    const b = d.body;
-    d.snapped = true;
-    d.value = this.readValue(i).val;
-    const q = this._flatQuat(i);
-    const p = b.position;
-    // Only a die that left the table is moved back onto it.
-    const x = THREE.MathUtils.clamp(p.x, -this.hx + DIE / 2, this.hx - DIE / 2);
-    const z = THREE.MathUtils.clamp(p.z, -this.hz + DIE / 2, this.hz - DIE / 2);
-    const under = this.dice.find((o, j) => j !== i && j < this.active && o.mesh.visible
-      && o.body.position.y < p.y - DIE * 0.6 && Math.hypot(o.body.position.x - x, o.body.position.z - z) < DIE * 0.9);
-    const y = under ? under.body.position.y + DIE : DIE / 2;
-    b.velocity.setZero();
-    b.angularVelocity.setZero();
-    b.mass = 0;
-    b.updateMassProperties();
-    this._animateTo(i, new THREE.Vector3(x, y, z), q, { dur: SNAP_S, hop: 0, ease: 'inOut' });
-  }
-
-  /** A die landing on top of another is eased off sideways while it is still moving,
-   *  so dice settle side by side rather than stacked. */
-  _unstack(i, dt) {
-    const b = this.dice[i].body;
-    for (let j = 0; j < this.active; j++) {
-      const o = this.dice[j].body;
-      if (j === i || !this.dice[j].mesh.visible || o.position.y > b.position.y - DIE * 0.6) continue;
-      let dx = b.position.x - o.position.x, dz = b.position.z - o.position.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist > DIE * 0.95) continue;
-      if (dist < 1e-3) { dx = 1; dz = 0; } else { dx /= dist; dz /= dist; }
-      const away = b.velocity.x * dx + b.velocity.z * dz;
-      if (away < 2) {
-        b.velocity.x += dx * 12 * dt;
-        b.velocity.z += dz * 12 * dt;
-      }
-    }
-  }
-
-  _checkSettled() {
-    // No die is re-shaken or nudged. Each rolled die, once it has stayed nearly motionless
-    // for a moment, is eased flat onto its face most nearly up and read as that face.
-    const elapsed = this._simTime * 1000; // simulated ms, pauses with the app
-    const dt = this._simTime - this._lastCheck;
-    this._lastCheck = this._simTime;
-    const timeUp = elapsed >= MAX_SETTLE_MS;
-    for (const i of this._rolled) {
-      const d = this.dice[i];
-      if (d.snapped) continue;
-      const b = d.body;
-      const still = b.velocity.lengthSquared() < SETTLE_V2 && b.angularVelocity.lengthSquared() < SETTLE_W2;
-      d.still = still ? d.still + dt : 0;
-      if (d.still >= STILL_S || timeUp) this._snap(i);
-      else this._unstack(i, dt);
-    }
-    if (!this._rolled.every((i) => this.dice[i].snapped)) return;
-    if (this.anims.some((a) => this._rolled.includes(a.i))) return;
-
+    // The last die has just stopped: the roll counts at once.
+    const { refit } = this._throw;
+    this._throw = null;
     this.rolling = false;
-    this.values = this.dice.slice(0, this.active).map((d, i) => (this._rolled.includes(i) ? d.value : this.readValue(i).val));
+    if (refit) this._fitDice();
+    this.values = this.dice.slice(0, this.active).map((_, i) => this.readValue(i));
     this.onSettled?.(this.values.slice());
+  }
+
+  /** Where a die is, or is on its way to. */
+  _dest(i) {
+    return this.anims.find((a) => a.i === i)?.p1 ?? this.dice[i].pos;
   }
 
   /** Nearest open spot on the felt (not overlapping another die), searching outward. */
   _freeSpot(i, x0, z0) {
     const minX = -this.hx + 0.7, maxX = this.hx - 0.7, minZ = -this.hz + 0.7, maxZ = this.hz - 1.8;
-    const clear = (x, z) => this.dice.every((d, j) => j === i || Math.hypot(d.body.position.x - x, d.body.position.z - z) > 1.25);
+    const clear = (x, z) => this.dice.every((_, j) => j === i || Math.hypot(this._dest(j).x - x, this._dest(j).z - z) > 1.25);
     for (let r = 0; r <= 8; r += 0.35) {
       for (let k = 0; k < 16; k++) {
         const a = (k / 16) * Math.PI * 2;
@@ -743,7 +584,7 @@ export class DiceTable {
     const c = new THREE.Vector3();
     this.dice.forEach((d, i) => {
       if (!d.mesh.visible) return;
-      const b = d.body.position;
+      const b = d.pos;
       c.set(b.x, b.y, b.z);
       const dist = ray.ray.distanceToPoint(c);
       if (dist < bd) {
@@ -756,7 +597,7 @@ export class DiceTable {
 
   _tick() {
     const now = performance.now();
-    let dt = Math.min(0.05, (now - this._last) / 1000);
+    const dt = Math.min(0.05, (now - this._last) / 1000);
     this._last = now;
 
     // Hold animations
@@ -764,16 +605,13 @@ export class DiceTable {
       this.anims = this.anims.filter((a) => {
         a.t += dt;
         const k = Math.min(1, a.t / a.dur);
-        const e = a.ease === 'inOut' ? k * k * (3 - 2 * k) : 1 - Math.pow(1 - k, 3);
-        const b = this.dice[a.i].body;
-        const p = new THREE.Vector3().lerpVectors(a.p0, a.p1, e);
-        p.y += Math.sin(k * Math.PI) * a.hop;
-        b.position.set(p.x, p.y, p.z);
-        const q = new THREE.Quaternion().slerpQuaternions(a.q0, a.q1, e);
-        b.quaternion.set(q.x, q.y, q.z, q.w);
+        const e = 1 - Math.pow(1 - k, 3);
+        const d = this.dice[a.i];
+        d.pos.lerpVectors(a.p0, a.p1, e);
+        d.pos.y += Math.sin(k * Math.PI) * a.hop;
+        d.quat.slerpQuaternions(a.q0, a.q1, e);
         if (k >= 1) {
-          this._pin(b);
-          this.dice[a.i].ring.visible = this.held[a.i];
+          d.ring.visible = this.held[a.i];
           return false;
         }
         return true;
@@ -782,26 +620,15 @@ export class DiceTable {
     }
 
     if (this.rolling) {
-      this._acc += dt;
-      const step = 1 / 120;
-      let n = 0;
-      while (this._acc >= step && n < 8) {
-        this.world.step(step);
-        this._acc -= step;
-        if (this._rollStart) this._simTime += step;
-        n++;
-      }
-      if (this._rollStart) {
-        this._checkSettled();
-      }
+      this._advanceRoll(dt);
       this.dirty = true;
     }
 
     if (!this.dirty) return;
     for (const d of this.dice) {
-      d.mesh.position.copy(d.body.position);
-      d.mesh.quaternion.copy(d.body.quaternion);
-      d.ring.position.set(d.body.position.x, 0.012, d.body.position.z);
+      d.mesh.position.copy(d.pos);
+      d.mesh.quaternion.copy(d.quat);
+      d.ring.position.set(d.pos.x, 0.012, d.pos.z);
     }
     this.renderer.render(this.scene, this.camera);
     this.dirty = this.rolling || this.anims.length > 0;

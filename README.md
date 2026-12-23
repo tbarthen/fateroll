@@ -19,7 +19,8 @@ A 3D dice game PWA with three games: Kismet, Classic (five of a kind) and Shut t
 | `js/storage.js` | localStorage keys, save validation, high scores. |
 | `js/ui.js` | DOM helpers: toast, haptics, dice glyphs. |
 | `js/version.js` | Version, update checks, service worker registration. |
-| `js/dice3d.js` | three.js + cannon-es dice table. |
+| `js/dice3d.js` | three.js dice table. Plays back throws; never corrects a die. |
+| `js/roll-sim.js` | cannon-es throw simulator. Keeps only throws where every die lands flat and promptly. No DOM; unit-tested. |
 | `js/audio.js` | Procedural Web Audio dice sounds. |
 
 A mode controller (`createScorecard`, `createShutBox`) exposes the same interface: `roll`, `primary`, `onSettled`, `onDieTap`, `render` (returns the text for the shared controls), `restore`, `newPlayer`, `isOver`, `totals`, `overText`. To add a game, add its rules to `js/rules.js`, write a controller in `js/modes/`, and pick it in `game()` in `main.js`.
