@@ -16,7 +16,7 @@ A 3D dice game PWA with three games: Kismet, Classic (five of a kind) and Shut t
 | `js/modes/shutbox.js` | Shut the Box play (tiles, one/two dice, end of round). |
 | `js/rules.js` | Pure scoring and tile rules. No DOM; unit-tested. |
 | `js/game.js` | Shared state, undo stack, cancellable delayed actions. |
-| `js/storage.js` | localStorage keys, save validation, high scores. |
+| `js/storage.js` | Storage keys, the game in progress (kept until the app is closed), high scores. |
 | `js/ui.js` | DOM helpers: toast, haptics, dice glyphs. |
 | `js/version.js` | Version, update checks, service worker registration. |
 | `js/dice3d.js` | three.js dice table. Plays back throws; never corrects a die. |

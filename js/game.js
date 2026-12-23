@@ -25,8 +25,13 @@ export const multi = () => state.players.length > 1;
 // Delayed follow-ups (game over, end of round). Cancelled by undo and new game.
 let pending = [];
 export function later(fn, ms) {
-  pending.push(setTimeout(fn, ms));
+  const id = setTimeout(() => {
+    pending = pending.filter((t) => t !== id);
+    fn();
+  }, ms);
+  pending.push(id);
 }
+export const isPending = () => pending.length > 0;
 export function cancelLater() {
   pending.forEach(clearTimeout);
   pending = [];

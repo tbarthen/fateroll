@@ -31,6 +31,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .actions { display: flex; gap: 6px; }
 .icon { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); font-size: 16px; }
 
+.icon.new-game { width: auto; padding: 0 12px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+@media (max-width: 560px) {
+  .icon.new-game { padding: 0 7px; font-size: 13px; }
+  .icon.new-game span { display: none; }
+}
+
 #table { flex: 1 1 auto; min-height: 170px; position: relative; overflow: hidden; border-radius: 14px; margin: 0 10px; }
 #table canvas { display: block; position: absolute; inset: 0; }
 
@@ -187,3 +193,11 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
 .row.preview .name { color: var(--gold); }
 .pv-num { color: var(--gold); font-style: italic; font-weight: 800; }
 .pv-arrow { color: var(--muted); font-weight: 400; }
+/* Narrow phones: keep the score readable beside five header buttons */
+@media (max-width: 385px) {
+  .icon { width: 31px; }
+  .icon.new-game { padding: 0 5px; }
+  .actions { gap: 4px; }
+  .meta { font-size: 12.5px; }
+  .meta b { font-size: 14.5px; }
+}

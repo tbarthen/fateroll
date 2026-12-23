@@ -1,4 +1,4 @@
-// localStorage persistence: keys, safe JSON access, save validation and high scores.
+// Browser storage: keys, safe JSON access, save validation and high scores.
 import { MODES } from './rules.js';
 
 export const KEYS = {
@@ -23,14 +23,21 @@ export const cleanName = (name, i) => String(name || `Player ${i + 1}`).slice(0,
 export const validDice = (d, n) => Array.isArray(d) && d.length === n && d.every((v) => Number.isInteger(v) && v >= 1 && v <= 6);
 export const validIndex = (i, len) => (Number.isInteger(i) && i >= 0 && i < len ? i : 0);
 
-/** The saved game, migrated from older formats, or null if there is none worth loading. */
+// The game in progress is kept in sessionStorage, which survives a reload but not closing the app.
+export function saveGame(game) {
+  try { sessionStorage.setItem(KEYS.game, JSON.stringify(game)); } catch { /* ignore */ }
+}
+export function clearGame() {
+  try { sessionStorage.removeItem(KEYS.game); } catch { /* ignore */ }
+}
+
+/** The game in progress before a reload, or null if there is none worth loading. */
 export function loadGame() {
-  let s = store.get(KEYS.game, null);
-  if (!s) {
-    const v1 = store.get(KEYS.legacyGame, null);
-    if (v1 && v1.scores) s = { players: [{ name: 'You', scores: v1.scores }] };
-    store.del(KEYS.legacyGame);
-  }
+  // Older versions kept games in localStorage after closing; clear those out.
+  store.del(KEYS.game);
+  store.del(KEYS.legacyGame);
+  let s = null;
+  try { s = JSON.parse(sessionStorage.getItem(KEYS.game)); } catch { /* ignore */ }
   if (!s || !Array.isArray(s.players) || !s.players.length || s.players.length > MAX_PLAYERS) return null;
   return { ...s, mode: MODES[s.mode] ? s.mode : 'kismet' };
 }

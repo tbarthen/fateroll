@@ -5,8 +5,8 @@ import { DiceTable } from './dice3d.js';
 import { MODES } from './rules.js';
 import * as sfx from './audio.js';
 import { $, esc, toast, buzz, HAPTIC, diceGlyphs } from './ui.js';
-import { state, player, mode, multi, later, cancelLater, popUndo, ROLLS_PER_TURN } from './game.js';
-import { store, KEYS, MAX_NAME, loadGame, highScores, addHighScores, removeHighScores } from './storage.js';
+import { state, player, mode, multi, later, cancelLater, isPending, pushUndo, popUndo, ROLLS_PER_TURN } from './game.js';
+import { store, KEYS, MAX_NAME, loadGame, saveGame, clearGame, highScores, addHighScores, removeHighScores } from './storage.js';
 import { APP_VERSION, announceVersion, checkForUpdate, registerServiceWorker } from './version.js';
 import { createScorecard } from './modes/scorecard.js';
 import { createShutBox } from './modes/shutbox.js';
@@ -27,9 +27,11 @@ const shutBox = createShutBox(app);
 const game = () => (mode().box ? shutBox : scorecard);
 
 // ---------- Saving ----------
-// Mid-roll saves record the pre-roll state, so a reload mid-roll gives the roll back.
+// The game in progress lasts only while the app is open: closing it ends the game, but a
+// page reload (such as an update) carries on. Mid-roll saves record the pre-roll state,
+// so a reload mid-roll gives the roll back.
 function save() {
-  store.set(KEYS.game, {
+  saveGame({
     mode: state.mode,
     oneDie: state.oneDie,
     players: state.players,
@@ -62,7 +64,7 @@ function setMode(id) {
   for (const mid of Object.keys(MODES)) $('rules-' + mid).hidden = mid !== state.mode;
 }
 
-function newGame(names, id = state.mode) {
+function newGame(names, id = state.mode, undoTo = null) {
   setMode(id);
   cancelLater();
   Object.assign(state, {
@@ -74,13 +76,23 @@ function newGame(names, id = state.mode) {
     selected: null,
     sel: new Set(),
     oneDie: false,
-    undo: null,
+    undo: undoTo,
     bestIds: null,
   });
   table.setActiveCount(game().diceCount());
   table.placeDiceInRow();
   save();
   render();
+}
+
+/** One tap: same game and players, straight away. Undo brings an unfinished game back. */
+function quickNewGame() {
+  if (state.rolling) return toast('Wait for the dice to stop');
+  if (isPending()) return; // the round or game is just being wrapped up
+  const unfinished = game().hasStarted() && !game().isOver();
+  if (unfinished) pushUndo('new', table.held);
+  newGame(state.players.map((p) => p.name), state.mode, unfinished ? state.undo : null);
+  toast(unfinished ? 'New game · ↶ to go back' : 'New game');
 }
 
 // ---------- Undo ----------
@@ -97,7 +109,7 @@ function undo() {
   if (u.dice) table.showValues(u.dice, u.held);
   else table.placeDiceInRow();
   buzz(HAPTIC.off);
-  toast({ roll: 'Roll undone', flip: 'Flip undone' }[u.kind] || 'Score undone');
+  toast({ roll: 'Roll undone', flip: 'Flip undone', new: 'Previous game restored' }[u.kind] || 'Score undone');
   save();
   render();
 }
@@ -155,7 +167,7 @@ function gameOver() {
   const top = addHighScores(entries, state.mode);
   const ids = new Set(entries.map((e) => e.id));
   state.bestIds = [...ids];
-  store.del(KEYS.game);
+  clearGame();
 
   if (multi()) {
     const dir = mode().lowerIsBetter ? 1 : -1;
@@ -254,6 +266,7 @@ $('btn-undo').addEventListener('click', () => {
 });
 $('btn-rules').addEventListener('click', () => $('dlg-rules').showModal());
 $('btn-menu').addEventListener('click', () => $('dlg-menu').showModal());
+$('btn-quick-new').addEventListener('click', quickNewGame);
 $('btn-new').addEventListener('click', () => {
   $('dlg-menu').close();
   if (!game().hasStarted() || game().isOver() || confirm('Abandon this game and start a new one?')) openNewGame();
@@ -279,7 +292,7 @@ for (const btn of document.querySelectorAll('.over-modes button')) {
 $('btn-sound').addEventListener('click', () => setSound(!sfx.isEnabled()));
 setSound(store.get(KEYS.sound, true) !== false);
 
-const returningUser = store.get(KEYS.best, null) != null || store.get(KEYS.game, null) != null;
+const returningUser = store.get(KEYS.best, null) != null;
 setMode(store.get(KEYS.mode, 'kismet'));
 if (!restore()) newGame(['You']);
 render();
