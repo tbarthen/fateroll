@@ -100,6 +100,14 @@ test('blow: the computer plays sensibly', () => {
   assert.equal(move([1, 2], { pot: 500, toBeat: 10000, score: 9000 }).bank, false); // must beat 10,000
   assert.equal(move([1, 2, 3, 3, 4, 6], { score: 9950 }).bank, true); // that wins
 
+  // Three or more of a kind are never split or left behind; a spare 5 may be.
+  for (const pot of [0, 300, 600, 1500]) {
+    assert.deepEqual(move([1, 2, 1, 3, 1, 4], { pot }).hold.slice(0, 3), [0, 2, 4]);
+    assert.ok([0, 1, 2].every((i) => move([2, 2, 2, 1, 3, 4], { pot }).hold.includes(i)));
+  }
+  assert.equal(move([1, 1, 1, 2, 3, 4], { pot: 600 }).bank, true);
+  assert.deepEqual(move([1, 1, 5, 2, 3, 4]).hold.length, 1);
+
   // Played out, a game takes a believable number of turns.
   let seed = 7;
   const die = () => ((seed = (seed * 48271) % 2147483647) % 6) + 1;

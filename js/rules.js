@@ -213,23 +213,27 @@ export function blowGroup(dice, kept, i, hold) {
   const scoresAlone = dice[i] === 1 || dice[i] === 5;
   return same.length >= 3 && (hold || !scoresAlone) ? same : [i];
 }
-// The computer's judgment: the chance that a roll of n dice scores nothing, and roughly what
-// is gained by rolling on when it does score.
+// The computer's judgment: the chance that a roll of n dice scores nothing, and what rolling
+// on gains on average when it does score (fitted to the exact odds for the best play).
 const BLOW_RISK = [0, 0.667, 0.444, 0.278, 0.157, 0.077, 0.023];
-const BLOW_GAIN = [0, 300, 200, 200, 250, 350, 500];
+const BLOW_GAIN = [0, 520, 180, 145, 175, 250, 490];
 /**
  * The computer's move after a roll: which dice to set aside, and whether to bank then.
+ * It may leave a spare 1 or 5 to roll more dice, but always takes three or more of a kind
+ * whole: splitting them hardly ever pays and looks like a mistake.
  * @param {number[]} thrown the dice just rolled (something in them scores)
  * @param {{ pot: number, score: number, toBeat?: number|null }} turn points already set aside this
  *   turn, points banked, and on the last turn the score to beat
  * @returns {{ hold: number[], bank: boolean }} indices into `thrown`
  */
 export function blowComputerMove(thrown, { pot, score, toBeat = null }) {
+  const all = counts(thrown);
+  const isGroup = (v) => all[v] >= 3;
   let best = null;
   for (let mask = 1; mask < 1 << thrown.length; mask++) {
     const hold = thrown.flatMap((_, i) => (mask & (1 << i) ? [i] : []));
     const points = blowScore(hold.map((i) => thrown[i]));
-    if (!points) continue;
+    if (!points || thrown.some((v, i) => isGroup(v) && !(mask & (1 << i)))) continue;
     const total = pot + points;
     const left = thrown.length - hold.length || BLOW_DICE; // all six again
     const rollOn = (1 - BLOW_RISK[left]) * (total + BLOW_GAIN[left]);
