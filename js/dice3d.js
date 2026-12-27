@@ -29,6 +29,8 @@ const PIP_LAYOUT = {
   6: [[0.27, 0.25], [0.73, 0.25], [0.27, 0.5], [0.73, 0.5], [0.27, 0.75], [0.73, 0.75]],
 };
 
+const pipRadius = (value, size) => size * (value === 1 ? 0.11 : 0.085);
+
 function faceCanvas(value, bump, colored = true) {
   const S = 256;
   const c = document.createElement('canvas');
@@ -44,8 +46,8 @@ function faceCanvas(value, bump, colored = true) {
     g.fillStyle = grad;
     g.fillRect(0, 0, S, S);
   }
-  const r = value === 1 ? S * 0.11 : S * 0.085;
-  const col = colored ? PIP_COLORS[COLOR_OF[value]] : PIP_COLORS.black;
+  const r = pipRadius(value, S);
+  const col = colored ? PIP_COLORS[COLOR_OF[value]] : '#050505';
   for (const [x, y] of PIP_LAYOUT[value]) {
     const cx = x * S;
     const cy = y * S;
@@ -65,7 +67,7 @@ function faceCanvas(value, bump, colored = true) {
       g.arc(cx, cy, r, 0, Math.PI * 2);
       g.fill();
       const sh = g.createRadialGradient(cx + r * 0.3, cy + r * 0.3, r * 0.1, cx, cy, r);
-      sh.addColorStop(0, 'rgba(255,255,255,0.18)');
+      sh.addColorStop(0, `rgba(255,255,255,${colored ? 0.18 : 0.05})`);
       sh.addColorStop(0.6, 'rgba(255,255,255,0)');
       sh.addColorStop(1, 'rgba(0,0,0,0.35)');
       g.fillStyle = sh;
@@ -73,6 +75,27 @@ function faceCanvas(value, bump, colored = true) {
       g.arc(cx, cy, r, 0, Math.PI * 2);
       g.fill();
     }
+  }
+  return c;
+}
+
+/**
+ * Where a face reflects light: everywhere, except the pips of all-black dice. The gloss on
+ * the die would otherwise turn black pips gray. Transparent = no reflection.
+ */
+function glossCanvas(value, colored) {
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, S, S);
+  if (colored) return c;
+  g.globalCompositeOperation = 'destination-out';
+  for (const [x, y] of PIP_LAYOUT[value]) {
+    g.beginPath();
+    g.arc(x * S, y * S, pipRadius(value, S), 0, Math.PI * 2);
+    g.fill();
   }
   return c;
 }
@@ -227,7 +250,9 @@ export class DiceTable {
         map.colorSpace = THREE.SRGBColorSpace;
         map.anisotropy = 4;
         const bumpMap = new THREE.CanvasTexture(faceCanvas(v, true));
+        const gloss = new THREE.CanvasTexture(glossCanvas(v, true));
         return new THREE.MeshPhysicalMaterial({
+          clearcoatMap: gloss, sheenColorMap: gloss, specularIntensityMap: gloss,
           map, bumpMap, bumpScale: 1.2,
           roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.12,
           sheen: 0.2, sheenColor: new THREE.Color('#fffaf0'),
@@ -354,6 +379,8 @@ export class DiceTable {
       d.mesh.material.forEach((m, k) => {
         m.map.image = faceCanvas(FACE_VALUES[k], false, colored);
         m.map.needsUpdate = true;
+        m.clearcoatMap.image = glossCanvas(FACE_VALUES[k], colored); // shared by all three gloss maps
+        m.clearcoatMap.needsUpdate = true;
       });
     }
     this.dirty = true;
