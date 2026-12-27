@@ -166,25 +166,24 @@ export function createBlow(app) {
     const isBlown = blown();
     const lastTurn = state.players.some((pl) => pl.done);
 
-    // One box per player, always in the same place, so no number ever changes owner.
-    // This turn's points show under the name of whoever is playing.
-    $('blow-players').innerHTML = state.players.map((pl, i) => {
-      const cur = i === state.cur && !over;
-      const now = !cur ? '' : isBlown ? 'Blow!' : `+${fmt(atStake)}<span> this turn</span>`;
-      return `<div class="bp${cur ? ' cur' : ''}"><div class="bp-name">${esc(pl.name)}</div><div class="bp-score">${fmt(pl.score)}</div><div class="bp-turn">${now}</div></div>`;
-    }).join('');
+    // One box per player, always in the same place and color, so no number ever changes owner.
+    $('blow-players').innerHTML = state.players.map((pl, i) =>
+      `<div class="bp pc${i + 1}${i === state.cur && !over ? ' cur' : ''}"><div class="bp-name">${esc(pl.name)}</div><div class="bp-score">${fmt(pl.score)}</div></div>`,
+    ).join('');
+    // The points at stake go right under the dice, in the color of whoever is playing.
+    const tally = isBlown ? `Blow! <b>${pot ? `${fmt(pot)} lost` : ''}</b>` : `This turn <b>${fmt(atStake)}</b>`;
 
     let status;
     if (over) status = 'Game over';
     else if (state.rolling) status = 'Rolling…';
     else if (p.cpu && !isBlown) status = !state.dice ? 'about to roll' : points ? `sets aside <b>${fmt(points)}</b>` : 'choosing dice';
     else if (!state.dice) status = lastTurn ? 'Last turn · tap <b>Roll</b>' : 'Tap <b>Roll</b> for your turn';
-    else if (isBlown) status = pot ? `Nothing scores · <b>${fmt(pot)}</b> lost` : 'Nothing scores · turn over';
+    else if (isBlown) status = 'Nothing scores · turn over';
     else if (!picked().length) status = 'Tap scoring dice to set aside';
     else if (!points) status = 'Those dice don\'t all score yet';
     else if (!free) status = `<b>Hot dice!</b> Roll all six again${canBank ? ', or bank' : ''}`;
     else if (!canBank) status = `<b>${fmt(BLOW_OPENING - atStake)}</b> more to get on the board`;
-    else status = `Set aside <b>${fmt(points)}</b> · roll again or bank`;
+    else status = 'Roll again or bank';
 
     return {
       grand: fmt(p.score),
@@ -195,6 +194,7 @@ export function createBlow(app) {
       action: canBank && !p.cpu ? `Bank ${fmt(atStake)}` : null,
       idleAction: p.score || over ? 'Bank' : `Bank ${fmt(BLOW_OPENING)}+`,
       status,
+      left: over ? '' : `<span class="tally pc${state.cur + 1}">${tally}</span>`,
     };
   }
 

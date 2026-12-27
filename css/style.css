@@ -162,21 +162,21 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
 .blow-players { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .bp { padding: clamp(3px, calc(0.9 * var(--vh, 1dvh)), 8px) 6px; border-radius: 12px; border: 3px solid transparent; text-align: center; }
 /* Each player keeps one color all game. Not green or gold: those mean "ready" and "this turn". */
-.bp:nth-child(1) { background: #1d4f91; }
-.bp:nth-child(2) { background: #8c2f3b; }
-.bp:nth-child(3) { background: #5d3b91; }
-.bp:nth-child(4) { background: #0c5c5c; }
+.pc1 { background: #1d4f91; }
+.pc2 { background: #8c2f3b; }
+.pc3 { background: #5d3b91; }
+.pc4 { background: #0c5c5c; }
 .bp.cur { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 0 12px rgba(255, 207, 77, 0.45); }
 .bp.cur .bp-name::before { content: '▶ '; color: var(--gold); font-size: 0.8em; }
 .bp-name { font-size: 15px; font-weight: 700; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bp-score { color: #fff; font-size: clamp(26px, calc(5 * var(--vh, 1dvh)), 40px); font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.bp-turn { min-height: 1.35em; font-size: 15px; font-weight: 700; color: var(--gold); white-space: nowrap; }
+.tally { display: inline-block; min-width: 220px; padding: 3px 20px 4px; border: 2px solid var(--gold); border-radius: 999px; color: #fff; font-size: 16px; font-weight: 700; line-height: 1.2; }
+.tally b { margin-left: 4px; color: var(--gold); font-size: clamp(20px, calc(3.8 * var(--vh, 1dvh)), 28px); font-weight: 800; font-variant-numeric: tabular-nums; vertical-align: -0.08em; }
 /* Three or four players on a phone */
 @media (max-width: 560px) {
   .blow-players:has(.bp:nth-child(3)) { gap: 4px; }
   .blow-players:has(.bp:nth-child(3)) .bp { padding-left: 1px; padding-right: 1px; }
   .blow-players:has(.bp:nth-child(3)) .bp-score { font-size: min(5.2vw, 22px); }
-  .blow-players:has(.bp:nth-child(3)) .bp-turn span { display: none; }
 }
 .blow-key { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; padding: 8px 8px 0; font-size: 13px; color: var(--muted); }
 .blow-key div { display: flex; justify-content: space-between; padding: 2px 0; }
@@ -293,7 +293,8 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
   .meta b { font-size: 20px; }
   .status { font-size: 16px; }
   .pl { font-size: 17px; padding: 4px 16px; }
-  .bp-name, .bp-turn { font-size: 19px; }
+  .bp-name { font-size: 19px; }
+  .tally { min-width: 300px; font-size: 20px; }
   .notice { font-size: 19px; padding: 14px 20px; }
   dialog { max-width: 560px; padding: 24px 28px; }
   #dlg-rules { padding-bottom: 0; }
