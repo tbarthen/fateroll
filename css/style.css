@@ -18,13 +18,12 @@ body { font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 button { font: inherit; color: inherit; cursor: pointer; }
 
 #app {
-  height: 100dvh; display: flex; flex-direction: column;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  max-width: 820px; margin: 0 auto;
+  display: flex; flex-direction: column;
+  width: 100%; max-width: 820px; margin: 0 auto;
 }
 
 .bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
-.brand { font-weight: 800; letter-spacing: 0.04em; color: var(--gold); font-size: 18px; }
+.brand { margin: 0; white-space: nowrap; font-weight: 800; letter-spacing: 0.04em; color: var(--gold); font-size: 18px; }
 .meta { flex: 1; text-align: center; color: var(--muted); font-size: 14px; white-space: nowrap; }
 .meta b { color: var(--text); font-size: 16px; }
 .dot { margin: 0 4px; }
@@ -183,7 +182,9 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
    Everything scales with the visible height; the dice table absorbs what's left and
    gives up space first. Only on very short screens does the page scroll. */
 /* Pinned to the visible area, measured by JS (--app-h); never taller than the screen. */
-#app { position: fixed; top: 0; left: 0; right: 0; height: 100dvh; height: var(--app-h, 100dvh); overflow-y: auto; overscroll-behavior: contain; }
+#shell { position: fixed; top: 0; left: 0; right: 0; height: 100dvh; height: var(--app-h, 100dvh); display: flex; flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#app { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 #table { min-height: clamp(110px, calc(22 * var(--vh, 1dvh)), 170px); }
 .row, .row.long { height: clamp(25px, calc(4.1 * var(--vh, 1dvh)), 34px); font-size: clamp(12.5px, calc(1.9 * var(--vh, 1dvh)), 14.5px); }
 .controls button { height: clamp(42px, calc(7 * var(--vh, 1dvh)), 52px); }
@@ -228,4 +229,67 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
   #app:has(#blow:not([hidden])) .meta { font-size: 11px; }
   #app:has(#blow:not([hidden])) .meta b { font-size: 12px; }
   #app:has(#blow:not([hidden])) .dot { margin: 0 1px; }
+}
+
+/* ---------- Games and tools ----------
+   On a phone: a strip of game names along the top, and the header icons.
+   On a computer: big picture buttons left of the table, plainly worded ones right of it. */
+#games { display: grid; grid-template-columns: 1fr 1fr 1.45fr 0.8fr; gap: 6px; padding: 6px 8px 0; width: 100%; max-width: 820px; margin: 0 auto; flex-shrink: 0; }
+#games h2, .game-art, .game-tag, #tools { display: none; }
+.game { height: 40px; padding: 0 4px; border-radius: 10px; border: 1px solid #4c755f; background: var(--panel-2); color: var(--text); font-size: 14px; font-weight: 700; white-space: nowrap; }
+.game.playing { background: var(--gold); border-color: var(--gold); color: #2a1d00; }
+.game:focus-visible, #tools button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.wide-only { display: none; }
+.over-actions .over-modes { grid-template-columns: repeat(3, 1fr); }
+
+.notice { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 3; width: min(600px, calc(100% - 24px)); padding: 10px 14px; border-radius: 12px;
+  background: var(--text); color: #14241b; font-size: 15px; font-weight: 700; text-align: center; pointer-events: none; visibility: hidden; }
+.notice.show { visibility: visible; }
+
+.counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.counts button { height: 64px; border-radius: 12px; border: 2px solid #4c755f; background: var(--panel-2); font-size: 26px; font-weight: 700; }
+.counts button.on { background: var(--gold); border-color: var(--gold); color: #2a1d00; }
+.names-label { margin-top: 14px; color: var(--muted); font-size: 14px; }
+#dlg-players { width: min(440px, calc(100vw - 32px)); }
+
+/* The way out of the rules stays in view while they scroll */
+#dlg-rules { padding-bottom: 0; }
+#dlg-rules form { position: sticky; bottom: 0; padding: 4px 0 18px; background: var(--panel); }
+
+/* Keep this breakpoint in step with `wide` in main.js. */
+@media (min-width: 1000px) {
+  #shell { display: grid; grid-template-columns: minmax(210px, 283px) minmax(0, 820px) minmax(190px, 283px); justify-content: center; }
+  #app { height: 100%; }
+  #games, #tools { display: flex; flex-direction: column; gap: 12px; padding: 14px; margin: 0; min-height: 0; overflow-y: auto; }
+  #games h2, #tools h2 { display: block; flex-shrink: 0; margin: 0; font-size: 19px; line-height: 28px; }
+  .game { flex: 0 1 162px; min-height: 92px; height: auto; padding: 8px 14px; border-width: 2px; border-radius: 16px; display: flex; flex-direction: column; justify-content: center; gap: 7px; text-align: left; white-space: normal; }
+  .game:not(.playing):hover, #tools button:hover { background: #26493a; border-color: #7fae95; }
+  .game-art { display: block; align-self: flex-start; height: 34px; max-width: 100%; flex-shrink: 0; }
+  .game-name { font-size: 21px; font-weight: 800; line-height: 1.15; }
+  .game-tag { display: block; font-size: 15px; font-weight: 400; line-height: 1.25; }
+  #tools { gap: 10px; }
+  #tools button { flex: 0 0 auto; height: clamp(46px, calc(7.6 * var(--vh, 1dvh)), 58px); padding: 0 18px; border-radius: 12px; border: 1px solid #4c755f; background: var(--panel-2); text-align: left; font-size: 19px; font-weight: 700; }
+  #tools #tool-undo:not(.ready) { color: var(--muted); border-color: var(--line); background: none; }
+  .actions, .narrow-only { display: none; }
+  .wide-only { display: block; }
+  .bar { min-height: 48px; }
+  .brand { font-size: 28px; line-height: 1.1; letter-spacing: 0; }
+  .meta { text-align: right; font-size: 18px; color: var(--text); }
+  .meta b { font-size: 20px; }
+  .status { font-size: 16px; }
+  .notice { font-size: 19px; padding: 14px 20px; }
+  dialog { max-width: 560px; padding: 24px 28px; }
+  #dlg-rules { padding-bottom: 0; }
+  dialog h2 { font-size: 26px; }
+  dialog h3 { font-size: 18px; }
+  dialog p, dialog li, .names-label { font-size: 17px; }
+  dialog form button, #btn-over-undo { height: 52px; font-size: 18px; }
+  .over-actions .over-label { font-size: 16px; }
+  .over-actions .over-modes button, .over-actions .over-row button { font-size: 16px; }
+}
+/* Short windows: names and pictures matter more than the small print */
+@media (min-width: 1000px) and (max-height: 540px) {
+  .game { min-height: 68px; padding: 4px 14px; gap: 4px; }
+  .game-art { height: 24px; }
+  .game-tag { display: none; }
 }

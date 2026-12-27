@@ -5,6 +5,7 @@ export const KEYS = {
   version: 'fateroll.version',
   mode: 'fateroll.mode.v1',
   game: 'fateroll.game.v2',
+  parked: 'fateroll.parked.v1',
   legacyGame: 'fateroll.game.v1',
   best: 'fateroll.best.v1',
   sound: 'fateroll.sound.v1',
@@ -38,8 +39,19 @@ export function loadGame() {
   store.del(KEYS.legacyGame);
   let s = null;
   try { s = JSON.parse(sessionStorage.getItem(KEYS.game)); } catch { /* ignore */ }
-  if (!s || !Array.isArray(s.players) || !s.players.length || s.players.length > MAX_PLAYERS) return null;
+  if (!validGame(s)) return null;
   return { ...s, mode: MODES[s.mode] ? s.mode : 'kismet' };
+}
+const validGame = (s) => !!s && Array.isArray(s.players) && s.players.length > 0 && s.players.length <= MAX_PLAYERS;
+
+// Unfinished games left to play another one, by mode. Kept just as long as the game in progress.
+export function saveParked(games) {
+  try { sessionStorage.setItem(KEYS.parked, JSON.stringify(games)); } catch { /* ignore */ }
+}
+export function loadParked() {
+  let all = null;
+  try { all = JSON.parse(sessionStorage.getItem(KEYS.parked)); } catch { /* ignore */ }
+  return Object.fromEntries(Object.entries(all || {}).filter(([id, s]) => MODES[id] && validGame(s)));
 }
 
 // ---------- High scores: top 10 per mode ----------

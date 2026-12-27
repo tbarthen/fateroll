@@ -4,10 +4,11 @@
 import { DiceTable } from './dice3d.js';
 import { MODES } from './rules.js';
 import * as sfx from './audio.js';
-import { $, esc, toast, buzz, HAPTIC, diceGlyphs, fmt } from './ui.js';
+import { $, esc, toast, notice, hideNotice, dismissNotice, say, buzz, HAPTIC, diceGlyphs, fmt } from './ui.js';
 import { state, player, mode, multi, later, cancelLater, isPending, pushUndo, popUndo, ROLLS_PER_TURN } from './game.js';
-import { store, KEYS, MAX_NAME, loadGame, saveGame, clearGame, highScores, addHighScores, removeHighScores } from './storage.js';
+import { store, KEYS, MAX_NAME, loadGame, saveGame, clearGame, saveParked, loadParked, highScores, addHighScores, removeHighScores } from './storage.js';
 import { APP_VERSION, announceVersion, checkForUpdate, registerServiceWorker } from './version.js';
+import { createGamesMenu } from './games-menu.js';
 import { createScorecard } from './modes/scorecard.js';
 import { createShutBox } from './modes/shutbox.js';
 import { createBlow } from './modes/blow.js';
@@ -26,13 +27,20 @@ const scorecard = createScorecard(app);
 const games = { kismet: scorecard, classic: scorecard, shut: createShutBox(app), blow: createBlow(app) };
 /** The controller for the current mode. */
 const game = () => games[state.mode];
+/** Room for the games and buttons beside the table (a computer). Matches the breakpoint in style.css. */
+const wide = window.matchMedia('(min-width: 1000px)');
+const showGames = createGamesMenu($('games'), (id) => pickGame(id));
 
 // ---------- Saving ----------
 // The game in progress lasts only while the app is open: closing it ends the game, but a
 // page reload (such as an update) carries on. Mid-roll saves record the pre-roll state,
 // so a reload mid-roll gives the roll back.
 function save() {
-  saveGame({
+  saveGame(snapshot());
+}
+
+function snapshot() {
+  return {
     mode: state.mode,
     oneDie: state.oneDie,
     players: state.players,
@@ -40,7 +48,7 @@ function save() {
     rollsLeft: state.rolling ? state.rollsLeft + 1 : state.rollsLeft,
     dice: state.rolling ? state.preRoll?.dice ?? null : state.dice,
     held: state.rolling ? state.preRoll?.held ?? [] : state.dice ? table.held.slice() : [],
-  });
+  };
 }
 
 /** Load the saved game. Returns false if there was none. */
@@ -49,7 +57,7 @@ function restore() {
   if (!s) return false;
   setMode(s.mode);
   game().restore(s);
-  if (game().isOver()) newGame(state.players.map((p) => p.name)); // finished game left over: start fresh
+  if (game().isOver()) newGame(playerNames()); // finished game left over: start fresh
   return true;
 }
 
@@ -85,14 +93,71 @@ function newGame(names, id = state.mode, undoTo = null) {
   render();
 }
 
-/** One tap: same game and players, straight away. Undo brings an unfinished game back. */
-function quickNewGame() {
-  if (state.rolling) return toast('Wait for the dice to stop');
-  if (isPending()) return; // the round or game is just being wrapped up
+/** The dice are rolling, or the round or game is just being wrapped up. */
+function busy() {
+  if (state.rolling) toast('Wait for the dice to stop');
+  return state.rolling || isPending();
+}
+
+/** Same game again, straight away. Undo brings an unfinished game back. */
+function startOver(names) {
+  if (busy()) return;
   const unfinished = game().hasStarted() && !game().isOver();
   if (unfinished) pushUndo('new', table.held);
-  newGame(state.players.map((p) => p.name), state.mode, unfinished ? state.undo : null);
-  toast(unfinished ? 'New game · ↶ to go back' : 'New game');
+  newGame(names, state.mode, unfinished ? state.undo : null);
+  if (unfinished) notice(`New game started. Tap ${wide.matches ? 'Undo last move' : '↶'} to get the old one back.`);
+  else toast('New game');
+}
+
+// ---------- Switching games ----------
+// Leaving an unfinished game parks it, so switching never loses anything and needs no
+// question first. Parked games survive a reload, but not closing the app.
+const parked = loadParked(); // mode -> snapshot, plus `label` (where it was) and `undo`
+let nextGame = null; // picked while the dice were rolling: opens once they are done
+
+function pickGame(id) {
+  if (id === state.mode) {
+    nextGame = null;
+    return toast(`You are playing ${mode().label}`);
+  }
+  if (!state.rolling && !isPending()) return switchGame(id);
+  if (!nextGame) openNextGame();
+  nextGame = id;
+  toast(`Opening ${MODES[id].label}…`);
+}
+
+function openNextGame() {
+  const timer = setInterval(() => {
+    if (nextGame && (state.rolling || isPending())) return;
+    clearInterval(timer);
+    const id = nextGame;
+    nextGame = null;
+    if (id && !$('dlg-over').open) switchGame(id); // the game-over box offers the other games itself
+  }, 100);
+}
+
+function switchGame(id) {
+  const names = playerNames();
+  const left = mode().label;
+  const keep = !game().isOver() && (game().hasStarted() || !!state.undo);
+  if (keep) parked[state.mode] = { ...snapshot(), label: turnText(game().render().turn), undo: state.undo };
+  const back = parked[id];
+  delete parked[id];
+  newGame(names, id);
+  if (back) {
+    game().restore(back);
+    state.undo = back.undo || null;
+    save();
+    render();
+  }
+  saveParked(Object.fromEntries(Object.entries(parked).map(([k, { undo: _, ...s }]) => [k, s])));
+  if (keep) notice(`Your ${left} game is saved. Tap ${left} ${wide.matches ? 'on the left' : 'at the top'} to go back to it.`);
+  else hideNotice();
+}
+
+/** "Turn 6 of 15" where there is room; Shut the Box has no turn to name. */
+function turnText(turn) {
+  return /^Turn /.test(turn) ? turn.replace('/', ' of ') : '';
 }
 
 // ---------- Undo ----------
@@ -127,7 +192,11 @@ function render() {
 
   $('btn-undo').classList.toggle('ready', !!state.undo && !state.rolling);
   $('grand').innerHTML = v.grand;
-  $('turn').textContent = over ? 'Game over' : v.turn;
+  $('turn').textContent = over ? 'Game over' : (wide.matches && turnText(v.turn)) || v.turn;
+  $('game-name').textContent = mode().label;
+  $('tool-players').textContent = `Players: ${state.players.length}`;
+  $('tool-undo').classList.toggle('ready', !!state.undo && !state.rolling);
+  showGames(state.mode, parked);
 
   const strip = $('players');
   strip.hidden = !multi();
@@ -157,7 +226,7 @@ function render() {
   const who = multi() && !over ? `<b>${esc(p.name)}</b> · ` : '';
   $('left').innerHTML = v.left || '';
   $('left').hidden = !v.left;
-  $('status').innerHTML = counted + who + v.status;
+  $('status').innerHTML = counted + who + say(v.status);
 }
 
 // ---------- Game over and high scores ----------
@@ -193,6 +262,7 @@ function gameOver() {
   }
   fillBest($('over-best'), top, ids);
   $('btn-over-undo').hidden = !state.undo;
+  for (const b of document.querySelectorAll('.over-modes button')) b.hidden = b.value === state.mode;
   render(); // the primary button becomes "Results"
   $('dlg-over').showModal();
 }
@@ -206,29 +276,32 @@ function fillBest(ol, list, highlight = new Set()) {
     : '<li>No games yet</li>';
 }
 
-// ---------- New game dialog ----------
-function openNewGame() {
-  const saved = store.get(KEYS.names, []);
-  const count = $('np-count');
+// ---------- Players dialog ----------
+const playerNames = () => state.players.map((p) => p.name);
+
+function openPlayers() {
+  if (busy()) return;
+  drawPlayers(state.players.length);
+  $('dlg-players').showModal();
+}
+
+function drawPlayers(n) {
   const box = $('np-names');
-  const draw = () => {
-    const n = +count.value;
-    const prev = [...box.querySelectorAll('input')].map((i) => i.value);
-    box.innerHTML = '';
-    for (let i = 0; i < n; i++) {
-      const inp = document.createElement('input');
-      inp.maxLength = MAX_NAME;
-      inp.placeholder = n === 1 ? 'You' : `Player ${i + 1}`;
-      inp.value = prev[i] ?? (n > 1 ? saved[i] || '' : '');
-      box.appendChild(inp);
-    }
-  };
-  count.onchange = draw;
-  count.value = String(state.players.length);
-  $('np-mode').value = state.mode;
+  const typed = $('dlg-players').open ? [...box.querySelectorAll('input')].map((i) => i.value) : [];
+  const saved = multi() ? playerNames() : store.get(KEYS.names, []);
+  for (const b of $('np-count').children) {
+    b.classList.toggle('on', +b.value === n);
+    b.setAttribute('aria-pressed', String(+b.value === n));
+  }
   box.innerHTML = '';
-  draw();
-  $('dlg-new').showModal();
+  for (let i = 0; i < n; i++) {
+    const inp = document.createElement('input');
+    inp.maxLength = MAX_NAME;
+    inp.placeholder = n === 1 ? 'You' : `Player ${i + 1}`;
+    inp.setAttribute('aria-label', n === 1 ? 'Your name' : `Name of player ${i + 1}`);
+    inp.value = typed[i] ?? (n > 1 ? saved[i] || '' : '');
+    box.appendChild(inp);
+  }
 }
 
 // ---------- Layout ----------
@@ -245,6 +318,7 @@ function fitViewport() {
 function setSound(on) {
   sfx.setEnabled(on);
   $('btn-sound').textContent = on ? '🔊' : '🔇';
+  $('tool-sound').textContent = `Sound is ${on ? 'on' : 'off'}`;
   store.set(KEYS.sound, on);
 }
 
@@ -257,6 +331,9 @@ window.addEventListener('orientationchange', () => setTimeout(fitViewport, 300))
 // Any touch may be the first user gesture; audio can only start after one (and iOS
 // suspends it when the app is backgrounded).
 document.addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
+for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, dismissNotice, { capture: true });
+wide.addEventListener('change', () => render());
+$('dlg-rules').innerHTML = say($('dlg-rules').innerHTML);
 
 $('btn-roll').addEventListener('click', () => game().roll());
 $('btn-score').addEventListener('click', () => {
@@ -264,37 +341,49 @@ $('btn-score').addEventListener('click', () => {
   else if (primaryIsResults) $('dlg-over').showModal();
   else game().primary();
 });
-$('btn-undo').addEventListener('click', () => {
-  if (state.rolling) return;
-  if (state.undo) undo();
-  else toast('Nothing to undo');
-});
-$('btn-rules').addEventListener('click', () => $('dlg-rules').showModal());
+for (const id of ['btn-undo', 'tool-undo']) {
+  $(id).addEventListener('click', () => {
+    if (state.rolling) return;
+    if (state.undo) undo();
+    else toast('Nothing to undo');
+  });
+}
+for (const id of ['btn-rules', 'tool-rules']) {
+  $(id).addEventListener('click', () => {
+    $('dlg-rules').showModal();
+    $('dlg-rules').scrollTop = 0; // opening focuses the button at the end, which scrolls down to it
+  });
+}
 $('btn-menu').addEventListener('click', () => $('dlg-menu').showModal());
-$('btn-quick-new').addEventListener('click', quickNewGame);
-$('btn-new').addEventListener('click', () => {
-  $('dlg-menu').close();
-  if (!game().hasStarted() || game().isOver() || confirm('Abandon this game and start a new one?')) openNewGame();
-});
+for (const id of ['btn-quick-new', 'tool-new']) {
+  // The second half of a double-click doesn't start over twice.
+  $(id).addEventListener('click', (e) => { if (e.detail < 2) startOver(playerNames()); });
+}
+for (const id of ['btn-menu-players', 'tool-players']) {
+  $(id).addEventListener('click', () => { $('dlg-menu').close(); openPlayers(); });
+}
+for (const b of $('np-count').children) b.addEventListener('click', () => drawPlayers(+b.value));
 $('np-start').addEventListener('click', (e) => {
   e.preventDefault();
   const names = [...$('np-names').querySelectorAll('input')].map((inp) => inp.value.trim() || inp.placeholder);
   if (names.length > 1) store.set(KEYS.names, names);
-  $('dlg-new').close();
-  newGame(names, $('np-mode').value);
+  $('dlg-players').close();
+  startOver(names);
 });
-$('btn-best').addEventListener('click', () => {
-  $('dlg-menu').close();
-  $('best-title').textContent = `High scores · ${mode().label}`;
-  fillBest($('best-list'), highScores(state.mode));
-  $('dlg-best').showModal();
-});
-$('btn-over-undo').addEventListener('click', undo);
-$('btn-again').addEventListener('click', () => newGame(state.players.map((p) => p.name)));
-for (const btn of document.querySelectorAll('.over-modes button')) {
-  btn.addEventListener('click', () => newGame(state.players.map((p) => p.name), btn.value));
+for (const id of ['btn-menu-best', 'tool-best']) {
+  $(id).addEventListener('click', () => {
+    $('dlg-menu').close();
+    $('best-title').textContent = `High scores · ${mode().label}`;
+    fillBest($('best-list'), highScores(state.mode));
+    $('dlg-best').showModal();
+  });
 }
-$('btn-sound').addEventListener('click', () => setSound(!sfx.isEnabled()));
+$('btn-over-undo').addEventListener('click', undo);
+$('btn-again').addEventListener('click', () => newGame(playerNames()));
+for (const btn of document.querySelectorAll('.over-modes button')) {
+  btn.addEventListener('click', () => switchGame(btn.value));
+}
+for (const id of ['btn-sound', 'tool-sound']) $(id).addEventListener('click', () => setSound(!sfx.isEnabled()));
 setSound(store.get(KEYS.sound, true) !== false);
 
 const returningUser = store.get(KEYS.best, null) != null;
@@ -305,8 +394,7 @@ announceVersion(returningUser);
 
 // ---------- Updates ----------
 const updateOpts = { isIdle: () => !state.rolling, beforeReload: save };
-$('app-version').textContent = `Version ${APP_VERSION}`;
-$('btn-update').addEventListener('click', () => { $('dlg-menu').close(); checkForUpdate({ ...updateOpts, manual: true }); });
+for (const el of document.querySelectorAll('.app-version')) el.textContent = `Version ${APP_VERSION}`;
 checkForUpdate(updateOpts);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;

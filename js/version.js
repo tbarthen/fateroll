@@ -4,7 +4,7 @@
 import { toast } from './ui.js';
 import { store, KEYS } from './storage.js';
 
-export const APP_VERSION = 46;
+export const APP_VERSION = 47;
 
 /** Show "Updated to vN" once after an update (not on a first install). */
 export function announceVersion(returningUser) {
@@ -25,15 +25,11 @@ const TRY_KEY = 'fateroll.updateTry';
 
 /**
  * @param {object} opts
- * @param {boolean} [opts.manual] user asked: always report the outcome
  * @param {() => boolean} opts.isIdle false while dice are rolling
  * @param {() => void} opts.beforeReload persist the game
  */
-export async function checkForUpdate({ manual = false, isIdle, beforeReload }) {
-  if (updating || (location.protocol !== 'https:' && location.hostname !== 'localhost')) {
-    if (manual) toast(`Version ${APP_VERSION}`);
-    return;
-  }
+export async function checkForUpdate({ isIdle, beforeReload }) {
+  if (updating || (location.protocol !== 'https:' && location.hostname !== 'localhost')) return;
   try {
     const res = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
     const latest = (await res.json()).version;
@@ -41,11 +37,7 @@ export async function checkForUpdate({ manual = false, isIdle, beforeReload }) {
     let tried = null;
     try { tried = JSON.parse(sessionStorage.getItem(TRY_KEY) || 'null'); } catch { /* ignore */ }
     const recentlyTried = tried && tried.v === latest && Date.now() - tried.t < 90000;
-    if (!(latest > APP_VERSION)) {
-      if (manual) toast(`Up to date · v${APP_VERSION}`);
-    } else if (recentlyTried) {
-      if (manual) toast(`v${latest} is still arriving · try again in a minute`);
-    } else {
+    if (latest > APP_VERSION && !recentlyTried) {
       updating = true;
       try { sessionStorage.setItem(TRY_KEY, JSON.stringify({ v: latest, t: Date.now() })); } catch { /* ignore */ }
       toast(`Updating to v${latest}…`);
@@ -56,9 +48,7 @@ export async function checkForUpdate({ manual = false, isIdle, beforeReload }) {
       await reg?.update().catch(() => {});
       setTimeout(() => location.reload(), 600);
     }
-  } catch {
-    if (manual) toast('Offline · can’t check');
-  }
+  } catch { /* offline: check again next time */ }
 }
 
 // Check whenever the app comes to the foreground (and every 5 min while open);

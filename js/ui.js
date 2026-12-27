@@ -27,6 +27,28 @@ export function toast(text) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 1600);
 }
 
+/** A message that stays up long enough to read: until the next click or key, or 10 seconds. */
+let noticeTimer;
+let noticeAt = 0;
+export function notice(text) {
+  $('notice').textContent = say(text);
+  $('notice').classList.add('show');
+  noticeAt = performance.now();
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(hideNotice, 10000);
+}
+/** On the next click or key, but not the second half of a double-click. */
+export function dismissNotice() {
+  if (performance.now() - noticeAt > 700) hideNotice();
+}
+export function hideNotice() {
+  $('notice').classList.remove('show');
+}
+
+/** Hints are written for touch ("tap"); with a mouse they say "click". */
+const hasMouse = globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
+export const say = (text) => (hasMouse ? text.replace(/\b([Tt])ap(ping)?\b/g, (_, t, ing) => (t === 'T' ? 'Click' : 'click') + (ing || '')) : text);
+
 /** Re-trigger a CSS animation driven by `cls`, even if it is already applied. */
 export function restartAnimation(el, cls) {
   el.classList.remove(cls);

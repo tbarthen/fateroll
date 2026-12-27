@@ -18,9 +18,12 @@
   </script>
 </head>
 <body>
+  <div id="shell">
+  <nav id="games" aria-label="Games"><h2>Click a game to play it</h2></nav>
+
   <div id="app">
     <header class="bar">
-      <div class="brand">Dice Parlor</div>
+      <h1 class="brand" id="game-name">Dice Parlor</h1>
       <div class="meta">
         <span id="turn">Turn 1/15</span>
         <span class="dot">·</span>
@@ -37,7 +40,7 @@
 
     <div class="players" id="players" hidden></div>
 
-    <main id="table"><div class="toast" id="toast"></div></main>
+    <main id="table"><div class="toast" id="toast"></div><div class="notice" id="notice" role="status"></div></main>
 
     <div class="left" id="left" hidden></div>
     <div class="status" id="status">Tap Roll to start</div>
@@ -75,6 +78,18 @@
       <div class="col" id="col-basic"></div>
       <div class="col" id="col-kismet"></div>
     </section>
+  </div>
+
+  <nav id="tools" aria-label="This game">
+    <h2>This game</h2>
+    <button id="tool-undo">Undo last move</button>
+    <button id="tool-new">Start over</button>
+    <button id="tool-rules">How to play</button>
+    <button id="tool-best">High scores</button>
+    <button id="tool-players">Players: 1</button>
+    <button id="tool-sound">Sound is on</button>
+    <div class="version app-version"></div>
+  </nav>
   </div>
 
   <dialog id="dlg-rules">
@@ -139,44 +154,40 @@
     <h3>Extra 5 of a kinds</h3>
     <p>If you already scored 50 in 5 of a Kind, each extra one earns <b>+100</b>. Joker rule (whether that box holds 50 or 0): you must use the matching upper box if it's open; otherwise any open lower box, where Full House and Straights score full value; otherwise any upper box for 0.</p>
     </div>
-    <p><b>New game</b> at the top starts the same game over; tap <b>↶</b> if you didn't mean to. Switch between Kismet, Classic, Shut the Box and Blow under ☰ → Change game or players. Closing the app ends the game.</p>
-    <p>Tip: the gold <b>↶</b> button undoes your last roll, score, tile flip or bank, one step at a time. Pass-and-play for 2–4 players is under ☰ → Change game or players.</p>
-    <form method="dialog"><button class="primary">Got it</button></form>
+    <div class="wide-only">
+    <p>To play a different game, click its picture on the left. The game you leave is kept until you close the app, so you can go back to it.</p>
+    <p><b>Undo last move</b> takes back your last roll, score, tile flip or bank, one step at a time. It also brings back a game you started over.</p>
+    </div>
+    <div class="narrow-only">
+    <p>To play a different game, tap its name at the top. The game you leave is kept until you close the app, so you can go back to it.</p>
+    <p><b>New game</b> starts the same game over. The gold <b>↶</b> undoes your last roll, score, tile flip or bank, one step at a time, and brings back a game you started over. For 2–4 players, use ☰ → Players.</p>
+    </div>
+    <form method="dialog"><button class="primary">Back to the game</button></form>
   </dialog>
 
   <dialog id="dlg-menu">
     <h2>Menu</h2>
     <div class="menu-list">
-      <button id="btn-new" class="secondary">Change game or players</button>
-      <button id="btn-best" class="secondary">High scores</button>
-      <button id="btn-update" class="secondary">Check for update</button>
-      <form method="dialog"><button class="secondary">Close</button></form>
+      <button id="btn-menu-players" class="secondary">Players</button>
+      <button id="btn-menu-best" class="secondary">High scores</button>
+      <form method="dialog"><button class="primary">Back to the game</button></form>
     </div>
-    <div class="version" id="app-version"></div>
+    <div class="version app-version"></div>
   </dialog>
 
-  <dialog id="dlg-new">
-    <h2>New game</h2>
-    <label class="field">Rules
-      <select id="np-mode">
-        <option value="kismet">Kismet · colored dice, 15 turns</option>
-        <option value="classic">Classic · 5 of a kind, 13 turns</option>
-        <option value="shut">Shut the Box · tiles 1–9, 2 dice</option>
-        <option value="blow">Blow · 6 dice, push your luck to 10,000</option>
-      </select>
-    </label>
-    <label class="field">Players
-      <select id="np-count">
-        <option value="1">1 · solo</option>
-        <option value="2">2 · pass and play</option>
-        <option value="3">3 · pass and play</option>
-        <option value="4">4 · pass and play</option>
-      </select>
-    </label>
+  <dialog id="dlg-players">
+    <h2>How many people are playing?</h2>
+    <div class="counts" id="np-count">
+      <button type="button" value="1">1</button>
+      <button type="button" value="2">2</button>
+      <button type="button" value="3">3</button>
+      <button type="button" value="4">4</button>
+    </div>
+    <div class="names-label">Names, if you like</div>
     <div id="np-names" class="names"></div>
     <form method="dialog">
-      <button class="primary" id="np-start">Start</button>
-      <button class="secondary">Cancel</button>
+      <button class="primary" id="np-start">Start a new game</button>
+      <button class="secondary">Back to the game</button>
     </form>
   </dialog>
 
@@ -188,7 +199,7 @@
     <ol id="over-best" class="best"></ol>
     <form method="dialog" class="over-actions">
       <button class="primary" id="btn-again">Play again</button>
-      <div class="over-label">or start a new game of</div>
+      <div class="over-label">or play a different game</div>
       <div class="over-modes">
         <button class="secondary" value="kismet">Kismet</button>
         <button class="secondary" value="classic">Classic</button>
@@ -205,7 +216,7 @@
   <dialog id="dlg-best">
     <h2 id="best-title">High scores</h2>
     <ol id="best-list" class="best"></ol>
-    <form method="dialog"><button class="primary">Close</button></form>
+    <form method="dialog"><button class="primary">Back to the game</button></form>
   </dialog>
 
   <script type="module" src="js/main.js"></script>
