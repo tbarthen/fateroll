@@ -200,5 +200,17 @@ export function blowScore(dice) {
 
 /** Can the die showing `v` be part of something that scores in this roll? */
 export const blowUsable = (v, dice) => v === 1 || v === 5 || counts(dice)[v] >= 3 || (dice.length === BLOW_DICE && blowScore(dice) > 0);
+/**
+ * Which dice move when die i is tapped. Three or more of a kind are set aside together, and
+ * taken back together; but a 1 or 5 scores alone too, so those are taken back one at a time.
+ * @param {number[]} dice all the values showing
+ * @param {boolean[]} kept dice set aside in earlier rolls (never part of the group)
+ * @param {boolean} hold setting aside, rather than taking back
+ */
+export function blowGroup(dice, kept, i, hold) {
+  const same = dice.flatMap((v, j) => (v === dice[i] && !kept[j] ? [j] : []));
+  const scoresAlone = dice[i] === 1 || dice[i] === 5;
+  return same.length >= 3 && (hold || !scoresAlone) ? same : [i];
+}
 /** Is there anything at all to set aside in this roll? */
 export const blowCanScore = (dice) => dice.some((v) => blowUsable(v, dice));

@@ -2,7 +2,7 @@
 // A roll with nothing to set aside is a "blow": the turn's points are lost.
 import { $, toast, buzz, HAPTIC, fmt } from '../ui.js';
 import { state, player, later, pushUndo, dropUndo, ROLLS_PER_TURN } from '../game.js';
-import { BLOW_DICE, BLOW_TARGET, BLOW_OPENING, blowCanBank, blowScore, blowUsable, blowCanScore } from '../rules.js';
+import { BLOW_DICE, BLOW_TARGET, BLOW_OPENING, blowCanBank, blowScore, blowUsable, blowCanScore, blowGroup } from '../rules.js';
 import { cleanName, validDice, validIndex } from '../storage.js';
 
 const NONE = () => new Array(BLOW_DICE).fill(false);
@@ -32,7 +32,7 @@ export function createBlow(app) {
     if (player().kept[i]) return toast('Already set aside');
     const hold = !table.held[i];
     if (hold && !blowUsable(state.dice[i], thrown())) return toast(`That ${state.dice[i]} doesn't score`);
-    table.setHeld(i, hold);
+    for (const j of blowGroup(state.dice, player().kept, i, hold)) if (table.held[j] !== hold) table.setHeld(j, hold);
     buzz(hold ? HAPTIC.on : HAPTIC.off);
     app.save();
     app.render();

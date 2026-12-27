@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MODES, basicBonus, canMake, openTiles, openSum, oneDieAllowed, blowCanBank, blowScore, blowUsable, blowCanScore } from '../js/rules.js';
+import { MODES, basicBonus, canMake, openTiles, openSum, oneDieAllowed, blowCanBank, blowScore, blowUsable, blowCanScore, blowGroup } from '../js/rules.js';
 
 const K = MODES.kismet;
 const C = MODES.classic;
@@ -78,6 +78,17 @@ test('blow scoring', () => {
     [[], 0], [[2], 0], [[1, 2], 0], [[2, 2, 3, 3], 0], [[1, 2, 3, 4, 5], 0], [[1, 1, 3, 3, 4, 6], 0],
   ];
   for (const [dice, want] of cases) assert.equal(blowScore(dice), want, dice.join());
+});
+
+test('blow: three or more of a kind move together', () => {
+  const none = new Array(6).fill(false);
+  assert.deepEqual(blowGroup([4, 2, 4, 4, 1, 4], none, 2, true), [0, 2, 3, 5]);
+  assert.deepEqual(blowGroup([4, 2, 4, 4, 1, 4], none, 2, false), [0, 2, 3, 5]);
+  assert.deepEqual(blowGroup([4, 4, 3, 3, 2, 2], none, 0, true), [0]); // pairs move singly
+  assert.deepEqual(blowGroup([5, 5, 5, 2, 3, 6], none, 1, true), [0, 1, 2]);
+  assert.deepEqual(blowGroup([5, 5, 5, 2, 3, 6], none, 1, false), [1]); // a 5 can come back alone
+  // Dice from earlier rolls don't join in
+  assert.deepEqual(blowGroup([5, 5, 5, 2, 3, 6], [true, false, false, false, false, false], 1, true), [1]);
 });
 
 test('blow: which dice can be set aside', () => {
