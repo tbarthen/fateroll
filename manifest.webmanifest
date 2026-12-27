@@ -1,7 +1,7 @@
 {
   "name": "Dice Parlor",
   "short_name": "Dice Parlor",
-  "description": "Four 3D dice games: Kismet, Classic, Shut the Box and Blow.",
+  "description": "Four 3D dice games: Kismet, Yahtzee, Shut the Box and Blow.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -138,7 +138,7 @@ export const MODES = {
     ],
   }),
   classic: makeMode({
-    id: 'classic', label: 'Classic', turns: 13, colored: false, categories: CLASSIC_CATS,
+    id: 'classic', label: 'Yahtzee', turns: 13, colored: false, categories: CLASSIC_CATS,
     basicLabel: 'Upper', lowerLabel: 'Lower', bonus: (b) => (b >= 63 ? 35 : 0), bonusTarget: 63, joker: 'fiveKind', fiveKind: 'fiveKind',
     celebrations: [
       { id: 'fiveKind', text: 'FIVE OF A KIND!' },

@@ -1,6 +1,6 @@
 # Dice Parlor
 
-A 3D dice game PWA with four games: Kismet, Classic (five of a kind), Shut the Box and Blow (Farkle). Physics-driven dice, impact-based sounds, pass-and-play for up to 4 players, works offline and installs to the home screen.
+A 3D dice game PWA with four games: Kismet, Yahtzee, Shut the Box and Blow (Farkle). Physics-driven dice, impact-based sounds, pass-and-play for up to 4 players, works offline and installs to the home screen.
 
 - No build step: plain HTML/JS modules with vendored three.js and cannon-es.
 - Run locally: `python3 -m http.server` in this folder, then open http://localhost:8000.
@@ -12,7 +12,7 @@ A 3D dice game PWA with four games: Kismet, Classic (five of a kind), Shut the B
 | File | Role |
 | --- | --- |
 | `js/main.js` | Entry point. Shared controls, saving, undo, new game, switching games (unfinished ones are kept), game over, high scores. |
-| `js/modes/scorecard.js` | Kismet and Classic play (holds, box picking, score preview). |
+| `js/modes/scorecard.js` | Kismet and Yahtzee (`classic` in the code) play (holds, box picking, score preview). |
 | `js/modes/shutbox.js` | Shut the Box play (tiles, one/two dice, end of round). |
 | `js/modes/blow.js` | Blow play (setting dice aside, banking, last round). |
 | `js/rules.js` | Pure scoring and tile rules. No DOM; unit-tested. |

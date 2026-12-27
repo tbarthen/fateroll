@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION whenever files change: `node scripts/bump-version.mjs`.
-const VERSION = 'fateroll-v47';
+const VERSION = 'fateroll-v48';
 const FILES = [
   './',
   './index.html',
