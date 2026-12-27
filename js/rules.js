@@ -183,13 +183,15 @@ MODES.blow = {
 };
 
 const KIND = { 4: 1000, 5: 2000, 6: 3000 };
+const ONES = { ...KIND, 3: 1000, 4: 2000 }; // 1s are worth more
 /** Points for setting aside exactly these dice; 0 unless every one of them scores. */
 export function blowScore(dice) {
   const c = counts(dice);
   let total = 0;
   for (const [face, n] of Object.entries(c)) {
-    if (n >= 4) total += KIND[n];
-    else if (n === 3) total += face === '1' ? 300 : face * 100;
+    if (n >= 3 && face === '1') total += ONES[n];
+    else if (n >= 4) total += KIND[n];
+    else if (n === 3) total += face * 100;
     else if (face === '1') total += n * 100;
     else if (face === '5') total += n * 50;
     else { total = 0; break; }
@@ -216,7 +218,7 @@ export function blowGroup(dice, kept, i, hold) {
 // The computer's judgment: the chance that a roll of n dice scores nothing, and what rolling
 // on gains on average when it does score (fitted to the exact odds for the best play).
 const BLOW_RISK = [0, 0.667, 0.444, 0.278, 0.157, 0.077, 0.023];
-const BLOW_GAIN = [0, 520, 180, 145, 175, 250, 490];
+const BLOW_GAIN = [0, 600, 195, 160, 195, 300, 565];
 /**
  * The computer's move after a roll: which dice to set aside, and whether to bank then.
  * It may leave a spare 1 or 5 to roll more dice, but always takes three or more of a kind
