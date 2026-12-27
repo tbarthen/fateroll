@@ -1,7 +1,7 @@
 // Every throw shown on the table must look like an ordinary, clean roll.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RollSimulator, STEP, STRIDE } from '../js/roll-sim.js';
+import { RollSimulator, rollRule, STEP, STRIDE } from '../js/roll-sim.js';
 
 // Repeatable random numbers (mulberry32)
 function seeded(a) {
@@ -39,6 +39,7 @@ for (const [n, { held = [], ...t }] of TABLES.entries()) {
       const { frames, duration } = new RollSimulator({ ...t, held: heldAt, rnd }).run();
       const last = frames.at(-1);
       assert.ok(duration < 2.6, `took ${duration}s`);
+      let lazy = 0;
       const spots = heldAt.map(({ x, z }) => [x, z]);
       for (let k = 0; k < t.count; k++) {
         const o = k * STRIDE;
@@ -49,6 +50,17 @@ for (const [n, { held = [], ...t }] of TABLES.entries()) {
         assert.ok(Math.abs(last[o]) < t.hx && Math.abs(last[o + 2]) < t.hz, 'on the table');
         for (const [x, z] of spots) assert.ok(Math.hypot(x - last[o], z - last[o + 2]) > 0.93, 'not overlapping');
         spots.push([last[o], last[o + 2]]);
+
+        // It rolls: new faces come up after it first touches the felt.
+        const lowest = (f) => {
+          const [x, y, z, w] = f.subarray(o + 3, o + 7);
+          return f[o + 1] - (Math.abs(2 * (x * y + z * w)) + Math.abs(1 - 2 * (x * x + z * z)) + Math.abs(2 * (y * z - x * w))) / 2;
+        };
+        let turns = 0;
+        for (let i = frames.findIndex((f) => lowest(f) < 0.03) + 1; i < frames.length; i++) {
+          if (upFace(frames[i], o).face !== upFace(frames[i - 1], o).face) turns++;
+        }
+        if (turns < rollRule(t.count).turns) lazy++;
 
         // No dawdling: count time spent visibly moving but slow while not lying flat,
         // and check nothing jumps between frames.
@@ -63,6 +75,7 @@ for (const [n, { held = [], ...t }] of TABLES.entries()) {
           assert.ok(slow * STEP < 0.13, 'teetering');
         }
       }
+      assert.ok(lazy <= rollRule(t.count).lazy, `${lazy} dice landed without rolling`);
     }
   });
 }

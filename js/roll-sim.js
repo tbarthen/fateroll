@@ -5,9 +5,11 @@
 // uncommon ending (a die leaning, stacked, teetering, creeping or sliding off another
 // die) is discarded unseen and another is tried. Nothing ever has to nudge, tip or
 // straighten a die on screen, because the table only plays back a clean recording.
+// A clean throw must also look like a roll, not a die that lands flat and skids: see rollRule.
 //
-// Fairness: starting orientations are uniformly random and nothing here looks at face
-// values, so discarding a throw cannot favour any number.
+// Fairness: starting orientations are uniformly random and nothing here looks at which
+// number a face carries, only at whether the die turned, so discarding a throw cannot
+// favour any number.
 import * as CANNON from '../vendor/cannon-es.js';
 
 export const DIE = 1; // die edge length in world units
@@ -29,9 +31,27 @@ const FLAT_Y = 0.04; // and this close to resting height
 const MAX_ROLL_S = 2.6; // a throw still moving after this is discarded
 const EASE_FRAMES = 18; // the last sub-visible tilt is removed over these frames
 
+/**
+ * What counts as rolling: after touching down, a die turns over at least `turns` times and
+ * stops on a different face from the one it landed with. One or two dice are watched closely.
+ * More of them knock the spin out of each other, and good throws get too rare to find in time,
+ * so less is asked and with five or six a few may be `lazy`.
+ */
+export function rollRule(count) {
+  return { turns: count <= 2 ? 2 : 1, lazy: Math.max(0, count - 4) };
+}
+
 /** How upright a die is: 1 when a face points straight up. */
 function flatness({ x, y, z, w }) {
   return Math.max(Math.abs(2 * (x * y + z * w)), Math.abs(1 - 2 * (x * x + z * z)), Math.abs(2 * (y * z - x * w)));
+}
+
+/** Which of the die's six faces is most nearly up (0-5; not the number on it). */
+function topFace({ x, y, z, w }) {
+  const ups = [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)];
+  let k = 0;
+  for (const i of [1, 2]) if (Math.abs(ups[i]) > Math.abs(ups[k])) k = i;
+  return k * 2 + (ups[k] < 0 ? 1 : 0);
 }
 
 /** Uniformly random orientation (Shoemake). */
@@ -61,6 +81,7 @@ export class RollSimulator {
    */
   constructor({ hx, hz, count, held = [], rnd = Math.random }) {
     Object.assign(this, { hx, hz, count, rnd });
+    this.rule = rollRule(count);
     this.attempts = 0;
     this.rejects = {};
     this.result = null;
@@ -103,6 +124,7 @@ export class RollSimulator {
       b.k = k;
       b.addEventListener('collide', (e) => {
         const other = e.body;
+        if (other.kind === 'floor') b.track.down = true;
         // A contact between two thrown dice fires on both; record it once.
         if (other.kind === 'die' && other.k < k) return;
         this.hits.push({ frame: this.frame, kind: other.kind, speed: Math.abs(e.contact.getImpactVelocityAlongNormal()) });
@@ -132,11 +154,12 @@ export class RollSimulator {
       randomQuat(b.quaternion, rnd);
       const speed = 5 + rnd() * 6 + hx * 0.5;
       b.velocity.set(-side * speed, -1 - rnd() * 2, (rnd() - 0.5) * 6);
-      b.angularVelocity.set((rnd() - 0.5) * 30, (rnd() - 0.5) * 24, (rnd() - 0.5) * 30);
+      // Tumbling forward, the way it is thrown, with some random twist
+      b.angularVelocity.set((rnd() - 0.5) * 20, (rnd() - 0.5) * 16, side * (12 + rnd() * 12));
       b.force.setZero();
       b.torque.setZero();
       b.aabbNeedsUpdate = true;
-      b.track = { lively: 0, restFrom: -1, teeter: 0, perch: 0 };
+      b.track = { lively: 0, restFrom: -1, teeter: 0, perch: 0, down: false, landed: -1, top: -1, turns: 0 };
     });
     this._record();
   }
@@ -164,6 +187,12 @@ export class RollSimulator {
       const speed = b.velocity.length() + SPIN * b.angularVelocity.length();
       const p = b.position;
       const flat = flatness(b.quaternion) > FLAT_COS && Math.abs(p.y - HALF) < FLAT_Y;
+      if (s.down) {
+        const top = topFace(b.quaternion);
+        if (s.landed < 0) s.landed = top;
+        else if (top !== s.top) s.turns++;
+        s.top = top;
+      }
       if (speed > LIVELY_SPEED) s.lively = t;
       if (speed > REST_SPEED) s.restFrom = -1;
       else if (s.restFrom < 0) s.restFrom = t;
@@ -176,7 +205,10 @@ export class RollSimulator {
       if (Math.abs(p.x) > this.hx || Math.abs(p.z) > this.hz || p.y < 0) return 'escaped';
       if (!flat || s.restFrom < 0 || (t - s.restFrom) * STEP < REST_S) resting = false;
     }
-    if (resting) return 'clean';
+    if (resting) {
+      const lazy = this.bodies.filter(({ track: s }) => s.turns < this.rule.turns || s.top === s.landed).length;
+      return lazy <= this.rule.lazy ? 'clean' : 'no roll';
+    }
     return t * STEP > MAX_ROLL_S ? 'long' : null;
   }
 
