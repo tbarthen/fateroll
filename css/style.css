@@ -242,6 +242,10 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
 .wide-only { display: none; }
 .over-actions .over-modes { grid-template-columns: repeat(3, 1fr); }
 
+/* Each other game with its picture, as in the list of games */
+.over-actions .over-modes button { height: 72px; padding: 0 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; border-color: #4c755f; white-space: nowrap; }
+.over-modes .game-art { display: block; height: 19px; width: 100%; max-width: 104px; align-self: center; }
+
 .notice { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 3; width: min(600px, calc(100% - 24px)); padding: 10px 14px; border-radius: 12px;
   background: var(--text); color: #14241b; font-size: 15px; font-weight: 700; text-align: center; pointer-events: none; visibility: hidden; }
 .notice.show { visibility: visible; }
@@ -286,6 +290,8 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
   dialog form button, #btn-over-undo { height: 52px; font-size: 18px; }
   .over-actions .over-label { font-size: 16px; }
   .over-actions .over-modes button, .over-actions .over-row button { font-size: 16px; }
+  .over-actions .over-modes button { height: 84px; }
+  #dlg-over { width: 480px; }
 }
 /* Short windows: names and pictures matter more than the small print */
 @media (min-width: 1000px) and (max-height: 540px) {

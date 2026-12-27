@@ -40,6 +40,11 @@ const GAMES = [
   { id: 'blow', about: 'Six dice, race to 10,000', art: diceArt([1, 2, 3, 4, 5, 6]) },
 ];
 
+/** The same picture and name on any other button that opens a game (its `value` is the mode). */
+export function labelGameButton(b) {
+  b.innerHTML = `${GAMES.find((g) => g.id === b.value).art}<span>${MODES[b.value].label}</span>`;
+}
+
 /**
  * Fill `el` with one button per game.
  * @returns {(current: string, waiting: Record<string, { label?: string }>) => void} updates the

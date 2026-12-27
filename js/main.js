@@ -8,7 +8,7 @@ import { $, esc, toast, notice, hideNotice, dismissNotice, say, buzz, HAPTIC, di
 import { state, player, mode, multi, later, cancelLater, isPending, pushUndo, popUndo, ROLLS_PER_TURN } from './game.js';
 import { store, KEYS, MAX_NAME, loadGame, saveGame, clearGame, saveParked, loadParked, highScores, addHighScores, removeHighScores } from './storage.js';
 import { APP_VERSION, announceVersion, checkForUpdate, registerServiceWorker } from './version.js';
-import { createGamesMenu } from './games-menu.js';
+import { createGamesMenu, labelGameButton } from './games-menu.js';
 import { createScorecard } from './modes/scorecard.js';
 import { createShutBox } from './modes/shutbox.js';
 import { createBlow } from './modes/blow.js';
@@ -381,6 +381,7 @@ for (const id of ['btn-menu-best', 'tool-best']) {
 $('btn-over-undo').addEventListener('click', undo);
 $('btn-again').addEventListener('click', () => newGame(playerNames()));
 for (const btn of document.querySelectorAll('.over-modes button')) {
+  labelGameButton(btn);
   btn.addEventListener('click', () => switchGame(btn.value));
 }
 for (const id of ['btn-sound', 'tool-sound']) $(id).addEventListener('click', () => setSound(!sfx.isEnabled()));
