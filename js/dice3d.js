@@ -8,6 +8,10 @@ import * as sfx from './audio.js';
 
 const MAX_DICE = 6; // Blow uses all six
 const START_DICE = 5;
+const RAIL_W = 0.6;
+const RAIL_H = 1;
+const TILT = (22 * Math.PI) / 180; // camera angle from straight down
+const FILL = 0.985; // how much of the view the table takes up
 const SHAKE_MS = 520; // dice are shaken out of sight this long before a throw
 // Local face normals -> value. Opposite faces sum to 7.
 // Order matches BoxGeometry material groups: +x, -x, +y, -y, +z, -z
@@ -297,26 +301,19 @@ export class DiceTable {
     const aspect = w / h;
     this.camera.aspect = aspect;
 
-    // Arena half-extents fitted to screen shape.
-    let hx, hz;
-    if (aspect < 1) {
-      hx = minHx;
-      hz = Math.min(5.5, Math.max(3.0, (hx / aspect) * 0.8));
-    } else {
-      hz = 3.0;
-      hx = Math.min(7, Math.max(minHx, hz * aspect * 0.85));
-    }
+    // Arena half-extents fitted to screen shape: wider on a wide screen, and on a tall one
+    // as deep as it takes to fill the height, so there is no empty band around the table.
+    let hz = 3.0;
+    const hx = Math.min(7, Math.max(minHx, hz * aspect * 0.85));
+    while (hz < 6 && this._framing(hx, hz + 0.1).fitsWidth) hz += 0.1;
     this.hx = hx;
     this.hz = hz;
 
-    // Camera: tilted ~22° from vertical, fitted to arena.
-    const tilt = THREE.MathUtils.degToRad(22);
-    const vf = THREE.MathUtils.degToRad(this.camera.fov) / 2;
-    const hf = Math.atan(Math.tan(vf) * aspect);
-    const dist = Math.max((hz + 0.75) / Math.tan(vf), (hx + 0.75) / Math.tan(hf)) + 0.4;
-    this.camera.position.set(0, Math.cos(tilt) * dist, Math.sin(tilt) * dist);
-    this.camera.lookAt(0, 0, 0.35);
-    this.camera.updateProjectionMatrix();
+    // The table fills the view and sits right on its bottom edge.
+    const { dist, bottom } = this._framing(hx, hz);
+    this.camera.position.set(0, Math.cos(TILT) * dist, Math.sin(TILT) * dist);
+    this.camera.lookAt(0, 0, 0);
+    this.camera.setViewOffset(w, h, 0, ((-FILL - bottom) * h) / 2, w, h); // also updates the projection
 
     const ext = Math.max(hx, hz) + 3;
     this.key.shadow.camera.left = -ext;
@@ -330,19 +327,17 @@ export class DiceTable {
     // Rebuild rails
     for (const m of this.rails.children) m.geometry.dispose(); // free the old rails' GPU buffers
     this.rails.clear();
-    const railW = 0.6;
-    const railH = 1.0;
     const addRail = (x, z, sx, sz) => {
-      const m = new THREE.Mesh(new RoundedBoxGeometry(sx, railH, sz, 3, 0.12), this.woodMat);
-      m.position.set(x, railH / 2, z);
+      const m = new THREE.Mesh(new RoundedBoxGeometry(sx, RAIL_H, sz, 3, 0.12), this.woodMat);
+      m.position.set(x, RAIL_H / 2, z);
       m.castShadow = true;
       m.receiveShadow = true;
       this.rails.add(m);
     };
-    addRail(0, -hz - railW / 2, hx * 2 + railW * 2, railW);
-    addRail(0, hz + railW / 2, hx * 2 + railW * 2, railW);
-    addRail(-hx - railW / 2, 0, railW, hz * 2);
-    addRail(hx + railW / 2, 0, railW, hz * 2);
+    addRail(0, -hz - RAIL_W / 2, hx * 2 + RAIL_W * 2, RAIL_W);
+    addRail(0, hz + RAIL_W / 2, hx * 2 + RAIL_W * 2, RAIL_W);
+    addRail(-hx - RAIL_W / 2, 0, RAIL_W, hz * 2);
+    addRail(hx + RAIL_W / 2, 0, RAIL_W, hz * 2);
 
     // A throw not yet shown is worked out again for the new table; one being shown
     // finishes first and is fitted afterwards.
@@ -352,8 +347,44 @@ export class DiceTable {
     this.dirty = true;
   }
 
+  /**
+   * How close the camera can be with the whole table, rails included, in view.
+   * fitsWidth: the width is what limits it, so there is height to spare.
+   * bottom: where the table's front edge then falls (-1 is the bottom of the view).
+   */
+  _framing(hx, hz) {
+    const vf = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
+    const [sin, cos] = [Math.sin(TILT), Math.cos(TILT)];
+    const extent = (dist) => {
+      let x = 0, top = -Infinity, bottom = Infinity;
+      for (const y of [0, RAIL_H]) {
+        for (const z of [-hz - RAIL_W, hz + RAIL_W]) {
+          const depth = (dist - y * cos - z * sin) * vf;
+          x = Math.max(x, (hx + RAIL_W) / (depth * this.camera.aspect));
+          top = Math.max(top, (y * sin - z * cos) / depth);
+          bottom = Math.min(bottom, (y * sin - z * cos) / depth);
+        }
+      }
+      return { x, height: (top - bottom) / 2, bottom };
+    };
+    const closest = (size) => {
+      let near = (hz + RAIL_W) * sin + RAIL_H * cos + 0.1, far = 200;
+      for (let n = 0; n < 30; n++) {
+        const mid = (near + far) / 2;
+        if (size(extent(mid)) > FILL) near = mid;
+        else far = mid;
+      }
+      return far;
+    };
+    const forWidth = closest((e) => e.x);
+    const forHeight = closest((e) => e.height);
+    const dist = Math.max(forWidth, forHeight);
+    return { dist, fitsWidth: forWidth >= forHeight, bottom: extent(dist).bottom };
+  }
+
   /** After a resize: held dice back in their slots, and any die off the felt back onto it. */
   _fitDice() {
+    if (this._inRow) return this.placeDiceInRow(); // not rolled yet
     this._finishAnims();
     for (let i = 0; i < this.active; i++) {
       const { pos } = this.dice[i];
@@ -418,7 +449,8 @@ export class DiceTable {
   /** Where die i is laid out: one row for up to five dice, two rows of three for six. */
   _laidOut(i, spacing, z) {
     if (this.active > 5) return new THREE.Vector3(((i % 3) - 1) * 1.5, DIE / 2, i < 3 ? -1.4 : 0.1);
-    return new THREE.Vector3((i - (this.active - 1) / 2) * spacing, DIE / 2, z);
+    const mid = (this.active - 1) / 2;
+    return new THREE.Vector3((i - mid) * Math.min(spacing, (this.hx - 0.55) / Math.max(1, mid)), DIE / 2, z);
   }
 
   /** Lay dice out neatly (start of game). */
@@ -435,6 +467,7 @@ export class DiceTable {
       d.ring.visible = false;
     });
     this.held.fill(false);
+    this._inRow = true;
     this.dirty = true;
   }
 
@@ -505,6 +538,7 @@ export class DiceTable {
   /** Show specific values laid out on the table (used when resuming a saved game). */
   showValues(values, held = []) {
     this._finishAnims();
+    this._inRow = false;
     this.dice.forEach((d, i) => {
       if (i >= this.active || values[i] == null) return this._park(i);
       const isHeld = !!held[i];
@@ -527,6 +561,7 @@ export class DiceTable {
     const toRoll = this.dice.map((_, i) => i).filter((i) => i < this.active && !this.held[i]);
     if (!toRoll.length) return false;
     this._finishAnims();
+    this._inRow = false;
     this.rolling = true;
     this._rolled = toRoll;
     this._thrownAt = performance.now() + SHAKE_MS;
