@@ -27,7 +27,7 @@
       <div class="meta">
         <span id="turn">Turn 1/15</span>
         <span class="dot">·</span>
-        <span><span class="score-word">Score </span><b id="grand">0</b></span>
+        <span id="score"><span class="score-word">Score </span><b id="grand">0</b></span>
       </div>
       <div class="actions">
         <button id="btn-undo" class="icon" aria-label="Undo last move" title="Undo last move">↶</button>
@@ -60,11 +60,7 @@
     </section>
 
     <section class="blow" id="blow" hidden>
-      <div class="blow-sums">
-        <div>Banked<b id="blow-banked">0</b></div>
-        <div class="pot">This turn<b id="blow-pot">0</b></div>
-        <div>If banked<b id="blow-after">0</b></div>
-      </div>
+      <div class="blow-players" id="blow-players"></div>
       <div class="blow-key">
         <div>Each 1<b>100</b></div><div>Each 5<b>50</b></div>
         <div>Three 1s<b>1,000</b></div><div>Three 2s–6s<b>face × 100</b></div>

@@ -1,6 +1,6 @@
 // Blow (Farkle): roll six dice, set aside scoring ones, then roll the rest or bank.
 // A roll with nothing to set aside is a "blow": the turn's points are lost.
-import { $, toast, buzz, HAPTIC, fmt } from '../ui.js';
+import { $, esc, toast, buzz, HAPTIC, fmt } from '../ui.js';
 import { state, player, later, isPending, pushUndo, dropUndo, ROLLS_PER_TURN } from '../game.js';
 import { BLOW_DICE, BLOW_TARGET, BLOW_OPENING, blowCanBank, blowScore, blowUsable, blowCanScore, blowGroup, blowComputerMove } from '../rules.js';
 import { cleanName, validDice, validIndex } from '../storage.js';
@@ -166,9 +166,13 @@ export function createBlow(app) {
     const isBlown = blown();
     const lastTurn = state.players.some((pl) => pl.done);
 
-    $('blow-banked').textContent = fmt(p.score);
-    $('blow-pot').textContent = isBlown ? '0' : fmt(atStake);
-    $('blow-after').textContent = fmt(p.score + (isBlown || !blowCanBank(p.score, atStake) ? 0 : atStake));
+    // One box per player, always in the same place, so no number ever changes owner.
+    // This turn's points show under the name of whoever is playing.
+    $('blow-players').innerHTML = state.players.map((pl, i) => {
+      const cur = i === state.cur && !over;
+      const now = !cur ? '' : isBlown ? 'Blow!' : `+${fmt(atStake)}<span> this turn</span>`;
+      return `<div class="bp${cur ? ' cur' : ''}"><div class="bp-name">${esc(pl.name)}</div><div class="bp-score">${fmt(pl.score)}</div><div class="bp-turn">${now}</div></div>`;
+    }).join('');
 
     let status;
     if (over) status = 'Game over';
@@ -201,6 +205,7 @@ export function createBlow(app) {
 
   return {
     panel: 'blow',
+    ownScores: true, // shows everyone's score itself
     undoKind: 'bank',
     autoplay,
     build() {},

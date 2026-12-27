@@ -202,7 +202,9 @@ function render() {
   showGames(state.mode, parked);
 
   const strip = $('players');
-  strip.hidden = !multi();
+  strip.hidden = !multi() || !!g.ownScores;
+  $('score').hidden = !!g.ownScores;
+  document.querySelector('.meta .dot').hidden = !!g.ownScores;
   if (multi()) {
     strip.innerHTML = state.players
       .map((pl, i) => `<span class="pl${i === state.cur && !over ? ' cur' : ''}">${esc(pl.name)} <b>${g.stripScore(pl, i)}</b></span>`)

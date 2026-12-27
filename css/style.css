@@ -159,13 +159,22 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
 
 /* ---------- Blow ---------- */
 .blow { padding: 2px 10px 12px; }
-.blow-sums { display: grid; grid-template-columns: repeat(3, 1fr); border-radius: 12px; box-shadow: inset 0 0 0 2px #a8683a; padding: 8px 4px; text-align: center; color: var(--muted); font-size: 12.5px; }
-.blow-sums b { display: block; color: var(--text); font-size: 21px; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.blow-sums .pot b { color: var(--gold); }
+.blow-players { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.bp { padding: clamp(3px, calc(0.9 * var(--vh, 1dvh)), 8px) 6px; border-radius: 12px; border: 2px solid var(--line); background: var(--panel); text-align: center; }
+.bp.cur { background: #2b5a3c; border-color: var(--gold); }
+.bp-name { font-size: 15px; font-weight: 700; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bp.cur .bp-name { color: #fff; }
+.bp-score { font-size: clamp(26px, calc(5 * var(--vh, 1dvh)), 40px); font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.bp-turn { min-height: 1.35em; font-size: 15px; font-weight: 700; color: var(--gold); white-space: nowrap; }
+/* Three or four players on a phone */
+@media (max-width: 560px) {
+  .blow-players:has(.bp:nth-child(3)) { gap: 4px; }
+  .blow-players:has(.bp:nth-child(3)) .bp { padding-left: 1px; padding-right: 1px; }
+  .blow-players:has(.bp:nth-child(3)) .bp-score { font-size: min(5.2vw, 22px); }
+  .blow-players:has(.bp:nth-child(3)) .bp-turn span { display: none; }
+}
 .blow-key { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; padding: 8px 8px 0; font-size: 13px; color: var(--muted); }
 .blow-key div { display: flex; justify-content: space-between; padding: 2px 0; }
-/* Five-digit scores need the room in a phone header */
-@media (max-width: 420px) { #app:has(#blow:not([hidden])) .score-word { display: none; } }
 .blow-key b { color: var(--text); font-weight: 600; }
 #btn-over-undo[hidden] { display: none; }
 #btn-undo { font-size: 22px; font-weight: 800; line-height: 1; color: var(--muted); opacity: 0.6; }
@@ -225,11 +234,6 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
   .row { padding: 0 8px; gap: 4px; }
   .row.long .name { font-size: 0.86em; }
 }
-@media (max-width: 345px) {
-  #app:has(#blow:not([hidden])) .meta { font-size: 11px; }
-  #app:has(#blow:not([hidden])) .meta b { font-size: 12px; }
-  #app:has(#blow:not([hidden])) .dot { margin: 0 1px; }
-}
 
 /* ---------- Games and tools ----------
    On a phone: a strip of game names along the top, and the header icons.
@@ -284,6 +288,7 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
   .meta b { font-size: 20px; }
   .status { font-size: 16px; }
   .pl { font-size: 17px; padding: 4px 16px; }
+  .bp-name, .bp-turn { font-size: 19px; }
   .notice { font-size: 19px; padding: 14px 20px; }
   dialog { max-width: 560px; padding: 24px 28px; }
   #dlg-rules { padding-bottom: 0; }
