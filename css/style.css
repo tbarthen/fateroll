@@ -157,6 +157,17 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
 .chip { height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-weight: 600; }
 .chip.on { background: var(--gold); color: #2a1d00; border-color: var(--gold); }
 @media (max-width: 360px) { .tile { height: 56px; font-size: 20px; } }
+
+/* ---------- Blow ---------- */
+.blow { padding: 2px 10px 12px; }
+.blow-sums { display: grid; grid-template-columns: repeat(3, 1fr); border-radius: 12px; box-shadow: inset 0 0 0 2px #a8683a; padding: 8px 4px; text-align: center; color: var(--muted); font-size: 12.5px; }
+.blow-sums b { display: block; color: var(--text); font-size: 21px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.blow-sums .pot b { color: var(--gold); }
+.blow-key { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; padding: 8px 8px 0; font-size: 13px; color: var(--muted); }
+.blow-key div { display: flex; justify-content: space-between; padding: 2px 0; }
+/* Five-digit scores need the room in a phone header */
+@media (max-width: 420px) { #app:has(#blow:not([hidden])) .score-word { display: none; } }
+.blow-key b { color: var(--text); font-weight: 600; }
 #btn-over-undo[hidden] { display: none; }
 #btn-undo { font-size: 22px; font-weight: 800; line-height: 1; color: var(--muted); opacity: 0.6; }
 #btn-undo.ready { opacity: 1; color: #2a1d00; background: linear-gradient(180deg, var(--gold), var(--gold-dark)); border-color: var(--gold); box-shadow: 0 0 10px rgba(255, 207, 77, 0.45); }
@@ -188,7 +199,7 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
 /* Game-over actions */
 .over-actions .over-label { text-align: center; color: var(--muted); font-size: 13px; margin-top: 14px; }
 .over-actions .over-modes, .over-actions .over-row { display: grid; gap: 8px; }
-.over-actions .over-modes { grid-template-columns: 1fr 1fr 1.25fr; }
+.over-actions .over-modes { grid-template-columns: 1fr 1fr; }
 .over-actions .over-row { grid-template-columns: 1fr 1fr; }
 .over-actions .over-modes button { margin-top: 6px; font-size: 14px; padding: 0 4px; }
 .over-actions .over-row button { font-size: 14px; }
@@ -212,4 +223,9 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
   .card { grid-template-columns: 1fr 1.32fr; }
   .row { padding: 0 8px; gap: 4px; }
   .row.long .name { font-size: 0.86em; }
+}
+@media (max-width: 345px) {
+  #app:has(#blow:not([hidden])) .meta { font-size: 11px; }
+  #app:has(#blow:not([hidden])) .meta b { font-size: 12px; }
+  #app:has(#blow:not([hidden])) .dot { margin: 0 1px; }
 }

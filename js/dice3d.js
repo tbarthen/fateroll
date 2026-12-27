@@ -6,7 +6,8 @@ import { RollSimulator, DIE, STEP, STRIDE } from './roll-sim.js';
 import { COLOR_OF } from './rules.js';
 import * as sfx from './audio.js';
 
-const NUM_DICE = 5;
+const MAX_DICE = 6; // Blow uses all six
+const START_DICE = 5;
 const SHAKE_MS = 520; // dice are shaken out of sight this long before a throw
 // Local face normals -> value. Opposite faces sum to 7.
 // Order matches BoxGeometry material groups: +x, -x, +y, -y, +z, -z
@@ -108,9 +109,9 @@ export class DiceTable {
     this.container = container;
     this.onSettled = onSettled;
     this.onDieTap = onDieTap;
-    this.held = new Array(NUM_DICE).fill(false);
-    this.active = NUM_DICE; // how many dice are in play (Shut the Box uses 1-2)
-    this.values = new Array(NUM_DICE).fill(0);
+    this.held = new Array(MAX_DICE).fill(false);
+    this.active = START_DICE; // how many dice are in play (Shut the Box uses 1-2, Blow 6)
+    this.values = new Array(MAX_DICE).fill(0);
     this.rolling = false;
     this.anims = [];
     this.dirty = true;
@@ -220,7 +221,7 @@ export class DiceTable {
   _createDice() {
     const geo = new RoundedBoxGeometry(DIE, DIE, DIE, 5, 0.13);
     this.dice = [];
-    for (let i = 0; i < NUM_DICE; i++) {
+    for (let i = 0; i < MAX_DICE; i++) {
       const mats = FACE_VALUES.map((v) => {
         const map = new THREE.CanvasTexture(faceCanvas(v, false));
         map.colorSpace = THREE.SRGBColorSpace;
@@ -259,9 +260,12 @@ export class DiceTable {
     const w = this.container.clientWidth || 1;
     const h = this.container.clientHeight || 1;
     // window resize and the ResizeObserver both fire for one change; rebuild once.
-    if (w === this._w && h === this._h) return;
+    // Six dice need a wider table, so that they all fit side by side when held.
+    const minHx = this.active > 5 ? 3.5 : 3.0;
+    if (w === this._w && h === this._h && minHx === this._minHx) return;
     this._w = w;
     this._h = h;
+    this._minHx = minHx;
     this.renderer.setSize(w, h, false);
     this.renderer.domElement.style.width = w + 'px';
     this.renderer.domElement.style.height = h + 'px';
@@ -271,11 +275,11 @@ export class DiceTable {
     // Arena half-extents fitted to screen shape.
     let hx, hz;
     if (aspect < 1) {
-      hx = 3.0;
+      hx = minHx;
       hz = Math.min(5.5, Math.max(3.0, (hx / aspect) * 0.8));
     } else {
       hz = 3.0;
-      hx = Math.min(7, Math.max(3.0, hz * aspect * 0.85));
+      hx = Math.min(7, Math.max(minHx, hz * aspect * 0.85));
     }
     this.hx = hx;
     this.hz = hz;
@@ -337,8 +341,9 @@ export class DiceTable {
   }
 
   _holdSlot(i) {
-    const spacing = Math.min(1.4, (this.hx * 2 - 0.4) / NUM_DICE);
-    return new THREE.Vector3((i - (NUM_DICE - 1) / 2) * spacing, DIE / 2, this.hz - 0.75);
+    const slots = Math.max(5, this.active);
+    const spacing = Math.min(1.4, (this.hx * 2 - 0.4) / slots);
+    return new THREE.Vector3((i - (slots - 1) / 2) * spacing, DIE / 2, this.hz - 0.75);
   }
 
   /** Colored pips (Kismet) or all-black pips (Classic). */
@@ -363,11 +368,11 @@ export class DiceTable {
     d.pos.set(30 + i * 3, -20, 0);
   }
 
-  /** Number of dice in play (1-5). */
+  /** Number of dice in play (1-6). */
   setActiveCount(n) {
     if (this.rolling) return;
     const prev = this.active;
-    this.active = Math.max(1, Math.min(NUM_DICE, n));
+    this.active = Math.max(1, Math.min(MAX_DICE, n));
     if (prev !== this.active) {
       // Newly added dice appear in a free spot; removed ones are parked.
       this.dice.forEach((d, i) => {
@@ -378,18 +383,24 @@ export class DiceTable {
           d.mesh.visible = true;
         }
       });
+      this._layoutArena();
     }
     this.dirty = true;
   }
 
-  /** Lay dice in a neat row (start of game). */
+  /** Where die i is laid out: one row for up to five dice, two rows of three for six. */
+  _laidOut(i, spacing, z) {
+    if (this.active > 5) return new THREE.Vector3(((i % 3) - 1) * 1.5, DIE / 2, i < 3 ? -1.4 : 0.1);
+    return new THREE.Vector3((i - (this.active - 1) / 2) * spacing, DIE / 2, z);
+  }
+
+  /** Lay dice out neatly (start of game). */
   placeDiceInRow() {
     this._finishAnims();
     this.dice.forEach((d, i) => {
       if (i >= this.active) return this._park(i);
       d.mesh.visible = true;
-      const x = (i - (this.active - 1) / 2) * 1.35;
-      d.pos.set(x, DIE / 2, -0.4);
+      d.pos.copy(this._laidOut(i, 1.35, -0.4));
       // Show a variety of faces
       // Each die flat on the felt, with a slight natural twist about the vertical
       const yaw = [0.06, -0.1, 0.12, -0.05, 0.09][i % 5];
@@ -471,7 +482,7 @@ export class DiceTable {
       if (i >= this.active || values[i] == null) return this._park(i);
       const isHeld = !!held[i];
       this.held[i] = isHeld;
-      const p = isHeld ? this._holdSlot(i) : new THREE.Vector3((i - (this.active - 1) / 2) * 1.3, DIE / 2, -0.6 + (i % 2) * 0.5);
+      const p = isHeld ? this._holdSlot(i) : this._laidOut(i, 1.3, -0.6 + (i % 2) * 0.5);
       const q = this._uprightQuat(values[i]);
       if (!isHeld) q.premultiply(new THREE.Quaternion().setFromAxisAngle(UP, (Math.random() - 0.5) * 0.8));
       d.pos.set(p.x, DIE / 2, p.z);

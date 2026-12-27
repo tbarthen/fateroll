@@ -24,7 +24,7 @@
       <div class="meta">
         <span id="turn">Turn 1/15</span>
         <span class="dot">·</span>
-        <span>Score <b id="grand">0</b></span>
+        <span><span class="score-word">Score </span><b id="grand">0</b></span>
       </div>
       <div class="actions">
         <button id="btn-undo" class="icon" aria-label="Undo last move" title="Undo last move">↶</button>
@@ -53,6 +53,21 @@
         <span>7, 8 and 9 are down · roll with</span>
         <button id="use-two" class="chip on">2 dice</button>
         <button id="use-one" class="chip">1 die</button>
+      </div>
+    </section>
+
+    <section class="blow" id="blow" hidden>
+      <div class="blow-sums">
+        <div>Banked<b id="blow-banked">0</b></div>
+        <div class="pot">This turn<b id="blow-pot">0</b></div>
+        <div>If banked<b id="blow-after">0</b></div>
+      </div>
+      <div class="blow-key">
+        <div>Each 1<b>100</b></div><div>Each 5<b>50</b></div>
+        <div>Three 1s<b>300</b></div><div>Three 2s–6s<b>face × 100</b></div>
+        <div>4 of a kind<b>1,000</b></div><div>5 of a kind<b>2,000</b></div>
+        <div>6 of a kind<b>3,000</b></div><div>1-2-3-4-5-6<b>1,500</b></div>
+        <div>Three pairs<b>1,500</b></div><div>Two triples<b>2,500</b></div>
       </div>
     </section>
 
@@ -90,6 +105,22 @@
     <p>Your round ends when no open tiles can make the roll. Your score is the sum of the tiles still up, so <b>lower is better</b>. Flip every tile and you've <b>shut the box</b>: a perfect 0.</p>
     <p>With several players, each plays one round; the lowest score wins.</p>
     </div>
+    <div id="rules-blow" hidden>
+    <h3 class="mode-h">Blow</h3>
+    <p>Be the first to <b>10,000</b>. Roll all six dice, then tap at least one scoring die to set it aside. Now choose: <b>Bank</b> the turn's points, or <b>Roll</b> the remaining dice for more.</p>
+    <p>If a roll has nothing that scores, that's a <b>blow</b>: you lose everything from this turn. Points already banked are safe.</p>
+    <p><b>Hot dice</b>: set aside all six and you can roll all six again, adding to the same turn.</p>
+    <h3>Scoring</h3>
+    <ul>
+      <li>Each <b>1</b> – 100 · each <b>5</b> – 50</li>
+      <li><b>Three 1s</b> – 300 · <b>three of another number</b> – that number × 100</li>
+      <li><b>4 / 5 / 6 of a kind</b> – 1,000 / 2,000 / 3,000</li>
+      <li><b>1-2-3-4-5-6</b> – 1,500</li>
+      <li><b>Three pairs</b> (or 4 of a kind and a pair) – 1,500</li>
+      <li><b>Two triples</b> – 2,500</li>
+    </ul>
+    <p>Combinations must come from a single roll. With several players, once someone banks 10,000 everyone else gets one last turn, and the highest total wins. High scores list the fewest turns to 10,000.</p>
+    </div>
     <div id="rules-classic" hidden>
     <h3 class="mode-h">Classic rules</h3>
     <p>13 turns each. Each turn, roll the five dice up to <b>3 times</b>, tapping dice to hold them between rolls. Then pick a box; each box is used once. If your dice don't qualify, the box scores 0.</p>
@@ -107,8 +138,8 @@
     <h3>Extra 5 of a kinds</h3>
     <p>If you already scored 50 in 5 of a Kind, each extra one earns <b>+100</b>. Joker rule (whether that box holds 50 or 0): you must use the matching upper box if it's open; otherwise any open lower box, where Full House and Straights score full value; otherwise any upper box for 0.</p>
     </div>
-    <p><b>New game</b> at the top starts the same game over; tap <b>↶</b> if you didn't mean to. Switch between Kismet, Classic and Shut the Box under ☰ → Change game or players. Closing the app ends the game.</p>
-    <p>Tip: the gold <b>↶</b> button undoes your last roll, score or tile flip, one step at a time. Pass-and-play for 2–4 players is under ☰ → Change game or players.</p>
+    <p><b>New game</b> at the top starts the same game over; tap <b>↶</b> if you didn't mean to. Switch between Kismet, Classic, Shut the Box and Blow under ☰ → Change game or players. Closing the app ends the game.</p>
+    <p>Tip: the gold <b>↶</b> button undoes your last roll, score, tile flip or bank, one step at a time. Pass-and-play for 2–4 players is under ☰ → Change game or players.</p>
     <form method="dialog"><button class="primary">Got it</button></form>
   </dialog>
 
@@ -130,6 +161,7 @@
         <option value="kismet">Kismet · colored dice, 15 turns</option>
         <option value="classic">Classic · 5 of a kind, 13 turns</option>
         <option value="shut">Shut the Box · tiles 1–9, 2 dice</option>
+        <option value="blow">Blow · 6 dice, push your luck to 10,000</option>
       </select>
     </label>
     <label class="field">Players
@@ -160,6 +192,7 @@
         <button class="secondary" value="kismet">Kismet</button>
         <button class="secondary" value="classic">Classic</button>
         <button class="secondary" value="shut">Shut the Box</button>
+        <button class="secondary" value="blow">Blow</button>
       </div>
       <div class="over-row">
         <button type="button" class="secondary" id="btn-over-undo">Undo last move</button>

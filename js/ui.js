@@ -5,6 +5,8 @@ export const $ = (id) => document.getElementById(id);
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
 
+export const fmt = (n) => n.toLocaleString('en-US');
+
 // Vibration patterns. A buzz always means a tap "took", so rejected taps stay silent.
 export const HAPTIC = {
   on: 40, // hold a die, pick a box, select a tile: one firm tap

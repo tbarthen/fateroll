@@ -4,12 +4,13 @@
 import { DiceTable } from './dice3d.js';
 import { MODES } from './rules.js';
 import * as sfx from './audio.js';
-import { $, esc, toast, buzz, HAPTIC, diceGlyphs } from './ui.js';
+import { $, esc, toast, buzz, HAPTIC, diceGlyphs, fmt } from './ui.js';
 import { state, player, mode, multi, later, cancelLater, isPending, pushUndo, popUndo, ROLLS_PER_TURN } from './game.js';
 import { store, KEYS, MAX_NAME, loadGame, saveGame, clearGame, highScores, addHighScores, removeHighScores } from './storage.js';
 import { APP_VERSION, announceVersion, checkForUpdate, registerServiceWorker } from './version.js';
 import { createScorecard } from './modes/scorecard.js';
 import { createShutBox } from './modes/shutbox.js';
+import { createBlow } from './modes/blow.js';
 
 const table = new DiceTable($('table'), {
   onSettled: (values) => {
@@ -22,9 +23,9 @@ const table = new DiceTable($('table'), {
 
 const app = { table, save, render, endGameSoon: (ms) => later(gameOver, ms) };
 const scorecard = createScorecard(app);
-const shutBox = createShutBox(app);
+const games = { kismet: scorecard, classic: scorecard, shut: createShutBox(app), blow: createBlow(app) };
 /** The controller for the current mode. */
-const game = () => (mode().box ? shutBox : scorecard);
+const game = () => games[state.mode];
 
 // ---------- Saving ----------
 // The game in progress lasts only while the app is open: closing it ends the game, but a
@@ -58,8 +59,7 @@ function setMode(id) {
   store.set(KEYS.mode, state.mode);
   table.setColored(mode().colored);
   table.setActiveCount(game().diceCount());
-  $('card').hidden = game().panel !== 'card';
-  $('box').hidden = game().panel !== 'box';
+  for (const panel of ['card', 'box', 'blow']) $(panel).hidden = game().panel !== panel;
   game().build();
   for (const mid of Object.keys(MODES)) $('rules-' + mid).hidden = mid !== state.mode;
 }
@@ -109,7 +109,7 @@ function undo() {
   if (u.dice) table.showValues(u.dice, u.held);
   else table.placeDiceInRow();
   buzz(HAPTIC.off);
-  toast({ roll: 'Roll undone', flip: 'Flip undone', new: 'Previous game restored' }[u.kind] || 'Score undone');
+  toast({ roll: 'Roll undone', flip: 'Flip undone', bank: 'Bank undone', new: 'Previous game restored' }[u.kind] || 'Score undone');
   save();
   render();
 }
@@ -165,7 +165,10 @@ function gameOver() {
   const g = game();
   if (!g.isOver()) return;
   const date = new Date().toISOString().slice(0, 10);
-  const entries = state.players.map((p, i) => ({ score: g.totals(p).grand, name: p.name, date, id: Date.now() + i, mode: state.mode }));
+  const bestScore = g.bestScore || ((p) => g.totals(p).grand);
+  const entries = state.players
+    .map((p, i) => ({ score: bestScore(p), name: p.name, date, id: Date.now() + i, mode: state.mode }))
+    .filter((e) => e.score != null);
   const top = addHighScores(entries, state.mode);
   const ids = new Set(entries.map((e) => e.id));
   state.bestIds = [...ids];
@@ -176,8 +179,8 @@ function gameOver() {
     const ranked = state.players.map((p) => ({ p, grand: g.totals(p).grand })).sort((a, b) => dir * (a.grand - b.grand));
     const tie = ranked[1] && ranked[1].grand === ranked[0].grand;
     $('over-title').textContent = tie ? "It's a tie!" : `${ranked[0].p.name} wins!`;
-    $('over-score').textContent = ranked[0].grand;
-    $('over-detail').innerHTML = ranked.map((r) => `${esc(r.p.name)}: <b>${r.grand}</b>`).join(' · ');
+    $('over-score').textContent = fmt(ranked[0].grand);
+    $('over-detail').innerHTML = ranked.map((r) => `${esc(r.p.name)}: <b>${fmt(r.grand)}</b>`).join(' · ');
     $('over-bonus').hidden = true;
   } else {
     const isBest = top.length > 1 && ids.has(top[0].id);
@@ -185,7 +188,7 @@ function gameOver() {
     $('over-title').textContent = title;
     $('over-bonus').textContent = bonus || '';
     $('over-bonus').hidden = !bonus;
-    $('over-score').textContent = g.totals(player()).grand;
+    $('over-score').textContent = fmt(g.totals(player()).grand);
     $('over-detail').textContent = detail;
   }
   fillBest($('over-best'), top, ids);
@@ -198,7 +201,7 @@ function fillBest(ol, list, highlight = new Set()) {
   const showNames = list.some((e) => e.name && e.name !== 'You');
   ol.innerHTML = list.length
     ? list
-        .map((e) => `<li class="${highlight.has(e.id) ? 'me' : ''}">${e.score}${showNames && e.name ? ' · ' + esc(e.name) : ''} <small>· ${e.date}</small></li>`)
+        .map((e) => `<li class="${highlight.has(e.id) ? 'me' : ''}">${e.score}${mode().bestUnit || ''}${showNames && e.name ? ' · ' + esc(e.name) : ''} <small>· ${e.date}</small></li>`)
         .join('')
     : '<li>No games yet</li>';
 }

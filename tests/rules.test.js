@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MODES, basicBonus, canMake, openTiles, openSum, oneDieAllowed } from '../js/rules.js';
+import { MODES, basicBonus, canMake, openTiles, openSum, oneDieAllowed, blowScore, blowUsable, blowCanScore } from '../js/rules.js';
 
 const K = MODES.kismet;
 const C = MODES.classic;
@@ -68,4 +68,23 @@ test('shut the box tiles', () => {
   assert.equal(openSum(tiles), 21);
   assert.ok(oneDieAllowed(tiles));
   assert.ok(!oneDieAllowed(undefined));
+});
+
+test('blow scoring', () => {
+  const cases = [
+    [[1], 100], [[5], 50], [[1, 1, 5], 250], [[1, 1, 1], 300], [[2, 2, 2], 200], [[6, 6, 6, 1], 700],
+    [[4, 4, 4, 4], 1000], [[4, 4, 4, 4, 5], 1050], [[3, 3, 3, 3, 3], 2000], [[2, 2, 2, 2, 2, 2], 3000],
+    [[6, 5, 4, 3, 2, 1], 1500], [[2, 2, 3, 3, 4, 4], 1500], [[1, 1, 1, 1, 5, 5], 1500], [[2, 2, 2, 3, 3, 3], 2500],
+    [[], 0], [[2], 0], [[1, 2], 0], [[2, 2, 3, 3], 0], [[1, 2, 3, 4, 5], 0], [[1, 1, 3, 3, 4, 6], 0],
+  ];
+  for (const [dice, want] of cases) assert.equal(blowScore(dice), want, dice.join());
+});
+
+test('blow: which dice can be set aside', () => {
+  assert.ok(!blowCanScore([2, 3, 4, 6, 2, 3]));
+  assert.ok(blowCanScore([2, 2, 3, 3, 4, 4])); // three pairs
+  assert.ok(!blowCanScore([2, 2, 3, 3]));
+  assert.ok(blowUsable(4, [4, 4, 4, 2]));
+  assert.ok(!blowUsable(2, [4, 4, 4, 2]));
+  assert.ok(blowUsable(2, [1, 2, 3, 4, 5, 6]));
 });

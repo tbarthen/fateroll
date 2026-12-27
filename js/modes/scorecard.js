@@ -206,7 +206,7 @@ export function createScorecard(app) {
     renderRows(p, allowed);
     const { now, preview } = renderTotals(p);
 
-    const free = table.held.filter((h) => !h).length;
+    const free = table.held.slice(0, NUM_DICE).filter((h) => !h).length;
     let status;
     if (isOver()) status = multi() ? 'Game over' : `Final score <b>${now.grand}</b>`;
     else if (state.rolling) status = 'Rolling…';

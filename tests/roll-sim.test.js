@@ -24,6 +24,7 @@ const slot = (hx, hz, i) => ({ x: (i - 2) * Math.min(1.4, (hx * 2 - 0.4) / 5), z
 const TABLES = [
   { hx: 3, hz: 3, count: 5 }, { hx: 3, hz: 4.5, count: 5 }, { hx: 6, hz: 3, count: 5 },
   { hx: 3, hz: 3, count: 3, held: [0, 3] }, { hx: 3, hz: 4, count: 1, held: [0, 1, 2, 4] },
+  { hx: 3.5, hz: 3, count: 6 }, { hx: 3.5, hz: 5, count: 6 },
   { hx: 3, hz: 3, count: 2 }, { hx: 3, hz: 3, count: 1 },
 ];
 

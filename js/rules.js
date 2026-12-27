@@ -2,6 +2,7 @@
 // Kismet: original rules with colored dice (1 & 6 black, 2 & 5 red, 3 & 4 green).
 // Classic: the common 13-box five-of-a-kind game with bonus 5-of-a-kinds and joker rules.
 // Shut the Box: tiles 1-9, two dice; score = sum of tiles left up (lower is better).
+// Blow: Farkle under another name; six dice, bank or push your luck to 10,000.
 
 export const COLOR_OF = { 1: 'black', 2: 'red', 3: 'green', 4: 'green', 5: 'red', 6: 'black' };
 
@@ -167,3 +168,34 @@ export function canMake(total, open) {
   for (const t of open) for (const r of [...reach]) if (r + t <= total) reach.add(r + t);
   return reach.has(total);
 }
+
+// ---------------- Blow (Farkle) ----------------
+export const BLOW_DICE = 6;
+export const BLOW_TARGET = 10000;
+MODES.blow = {
+  id: 'blow', label: 'Blow', colored: false, turns: 1, categories: [], ids: new Set(),
+  // Everyone ends near 10,000, so the best-games list ranks by how few turns it took.
+  bestIsLow: true, bestUnit: ' turns',
+};
+
+const KIND = { 4: 1000, 5: 2000, 6: 3000 };
+/** Points for setting aside exactly these dice; 0 unless every one of them scores. */
+export function blowScore(dice) {
+  const c = counts(dice);
+  let total = 0;
+  for (const [face, n] of Object.entries(c)) {
+    if (n >= 4) total += KIND[n];
+    else if (n === 3) total += face === '1' ? 300 : face * 100;
+    else if (face === '1') total += n * 100;
+    else if (face === '5') total += n * 50;
+    else { total = 0; break; }
+  }
+  const shape = sortedCounts(dice).join('');
+  const special = { 111111: 1500, 222: 1500, 42: 1500, 33: 2500 }[shape];
+  return dice.length === BLOW_DICE && special ? Math.max(total, special) : total;
+}
+
+/** Can the die showing `v` be part of something that scores in this roll? */
+export const blowUsable = (v, dice) => v === 1 || v === 5 || counts(dice)[v] >= 3 || (dice.length === BLOW_DICE && blowScore(dice) > 0);
+/** Is there anything at all to set aside in this roll? */
+export const blowCanScore = (dice) => dice.some((v) => blowUsable(v, dice));

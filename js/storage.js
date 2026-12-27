@@ -53,7 +53,7 @@ export function highScores(modeId) {
 export function addHighScores(entries, modeId) {
   const all = [...store.get(KEYS.best, []), ...entries];
   const kept = Object.keys(MODES).flatMap((mid) => {
-    const dir = MODES[mid].lowerIsBetter ? 1 : -1;
+    const dir = MODES[mid].lowerIsBetter || MODES[mid].bestIsLow ? 1 : -1;
     return all.filter((e) => modeOf(e) === mid).sort((a, b) => dir * (a.score - b.score)).slice(0, 10);
   });
   store.set(KEYS.best, kept);

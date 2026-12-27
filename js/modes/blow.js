@@ -1,0 +1,180 @@
+// Blow (Farkle): roll six dice, set aside scoring ones, then roll the rest or bank.
+// A roll with nothing to set aside is a "blow": the turn's points are lost.
+import { $, toast, buzz, HAPTIC, fmt } from '../ui.js';
+import { state, player, later, pushUndo, dropUndo, ROLLS_PER_TURN } from '../game.js';
+import { BLOW_DICE, BLOW_TARGET, blowScore, blowUsable, blowCanScore } from '../rules.js';
+import { cleanName, validDice, validIndex } from '../storage.js';
+
+const NONE = () => new Array(BLOW_DICE).fill(false);
+
+/** @param {{ table: import('../dice3d.js').DiceTable, save: Function, render: Function, endGameSoon: Function }} app */
+export function createBlow(app) {
+  const { table } = app;
+  // Per player: score = banked; pot = points set aside in earlier rolls of this turn;
+  // kept[i] = die i was set aside in an earlier roll; done = has had their last turn.
+  const newPlayer = (name) => ({ name, scores: {}, score: 0, turns: 0, pot: 0, kept: NONE(), done: false });
+  const isOver = () => state.players.every((p) => p.done);
+  const totals = (p) => ({ grand: p.score });
+  const canAct = () => !!state.dice && !state.rolling && !isOver();
+  /** The dice thrown in the latest roll. */
+  const thrown = () => state.dice.filter((_, i) => !player().kept[i]);
+  /** Of those, the ones now picked to set aside. */
+  const picked = () => state.dice.filter((_, i) => table.held[i] && !player().kept[i]);
+  const pickedScore = () => (canAct() ? blowScore(picked()) : 0);
+  const blown = () => canAct() && !blowCanScore(thrown());
+  const freeCount = () => table.held.slice(0, BLOW_DICE).filter((h) => !h).length;
+  const release = () => table.held.forEach((h, i) => h && table.setHeld(i, false));
+
+  function onDieTap(i) {
+    if (isOver()) return;
+    if (!canAct()) return toast(state.rolling ? 'Wait for the dice to stop' : 'Roll first');
+    if (blown()) return;
+    if (player().kept[i]) return toast('Already set aside');
+    const hold = !table.held[i];
+    if (hold && !blowUsable(state.dice[i], thrown())) return toast(`That ${state.dice[i]} doesn't score`);
+    table.setHeld(i, hold);
+    buzz(hold ? HAPTIC.on : HAPTIC.off);
+    app.save();
+    app.render();
+  }
+
+  function roll() {
+    if (state.rolling || isOver()) return;
+    const points = pickedScore();
+    if (state.dice && !points) return;
+    pushUndo('roll', table.held);
+    // The pot only moves on once the dice land, so a reload mid-roll gives the roll back whole.
+    const pre = state.dice ? { dice: state.dice, held: table.held.slice(), pot: player().pot + points } : null;
+    if (freeCount() === 0) table.held.fill(false); // hot dice: all six go again
+    if (!table.roll()) return dropUndo();
+    state.preRoll = pre;
+    state.rolling = true;
+    state.dice = null;
+    app.save();
+    app.render();
+  }
+
+  function onSettled() {
+    const p = player();
+    p.pot = state.preRoll?.pot ?? 0;
+    p.kept = table.held.slice(0, BLOW_DICE);
+    app.save();
+    app.render();
+    if (blown()) blow();
+  }
+
+  function blow() {
+    toast('BLOW!');
+    later(() => endTurn(0), 1800);
+  }
+
+  /** Bank the turn's points. */
+  function primary() {
+    const points = pickedScore();
+    if (!points) return;
+    pushUndo('bank', table.held);
+    buzz(HAPTIC.commit);
+    endTurn(player().pot + points);
+  }
+
+  function endTurn(points) {
+    const p = player();
+    const lastRound = state.players.some((pl) => pl.done);
+    Object.assign(p, { score: p.score + points, turns: p.turns + 1, pot: 0, kept: NONE() });
+    p.done = lastRound || p.score >= BLOW_TARGET;
+    state.dice = null;
+    release();
+    for (let k = 1; k <= state.players.length; k++) {
+      const n = (state.cur + k) % state.players.length;
+      if (!state.players[n].done) { state.cur = n; break; }
+    }
+    if (p.done && !lastRound && !isOver()) toast(`${fmt(p.score)}! Last turns`);
+    else if (points) toast(`+${fmt(points)}`);
+    app.save();
+    app.render();
+    if (isOver()) app.endGameSoon(1200);
+  }
+
+  function restore(s) {
+    const whole = (n) => (Number.isInteger(n) && n >= 0 ? n : 0);
+    state.players = s.players.map((p, i) => ({
+      ...newPlayer(cleanName(p?.name, i)),
+      score: whole(p?.score),
+      turns: whole(p?.turns),
+      done: p?.done === true,
+    }));
+    state.cur = validIndex(s.cur, state.players.length);
+    if (player().done) state.cur = Math.max(0, state.players.findIndex((p) => !p.done));
+    state.rollsLeft = ROLLS_PER_TURN;
+    state.dice = validDice(s.dice, BLOW_DICE) ? s.dice : null;
+    if (!state.dice) return table.placeDiceInRow();
+    const saved = s.players[state.cur];
+    player().pot = whole(saved?.pot);
+    player().kept = NONE().map((_, i) => saved?.kept?.[i] === true);
+    table.showValues(state.dice, player().kept.map((k, i) => k || !!s.held?.[i]));
+    if (blown()) blow(); // reloaded before the lost turn was wrapped up
+  }
+
+  // ---------- Rendering ----------
+  function render() {
+    const p = player();
+    const over = isOver();
+    const points = pickedScore();
+    const pot = state.rolling ? state.preRoll?.pot ?? 0 : p.pot;
+    const atStake = pot + points;
+    const free = freeCount();
+    const isBlown = blown();
+    const lastTurn = state.players.some((pl) => pl.done);
+
+    $('blow-banked').textContent = fmt(p.score);
+    $('blow-pot').textContent = isBlown ? '0' : fmt(atStake);
+    $('blow-after').textContent = fmt(p.score + (isBlown ? 0 : atStake));
+
+    let status;
+    if (over) status = 'Game over';
+    else if (state.rolling) status = 'Rolling…';
+    else if (!state.dice) status = lastTurn ? 'Last turn · tap <b>Roll</b>' : 'Tap <b>Roll</b> for your turn';
+    else if (isBlown) status = pot ? `Nothing scores · <b>${fmt(pot)}</b> lost` : 'Nothing scores · turn over';
+    else if (!picked().length) status = 'Tap scoring dice to set aside';
+    else if (!points) status = 'Those dice don\'t all score yet';
+    else if (!free) status = '<b>Hot dice!</b> Roll all six again, or bank';
+    else status = `Set aside <b>${fmt(points)}</b> · roll again or bank`;
+
+    return {
+      grand: fmt(p.score),
+      turn: lastTurn ? 'Last turn' : `Turn ${p.turns + 1}`,
+      rollLabel: `Roll ${state.dice && points ? free || BLOW_DICE : ''} `,
+      rollSub: points ? `risk ${fmt(atStake)}` : state.dice || state.rolling ? '' : '6 dice',
+      rollDisabled: state.rolling || over || (!!state.dice && !points),
+      action: points ? `Bank ${fmt(atStake)}` : null,
+      idleAction: 'Bank',
+      status,
+    };
+  }
+
+  const overText = (p, isBest) => ({
+    title: isBest ? 'New best!' : 'You made it!',
+    detail: `Reached ${fmt(BLOW_TARGET)} in ${p.turns} turns`,
+  });
+
+  return {
+    panel: 'blow',
+    undoKind: 'bank',
+    build() {},
+    render,
+    roll,
+    onSettled,
+    onDieTap,
+    primary,
+    newPlayer,
+    restore,
+    isOver,
+    totals,
+    overText,
+    /** High scores rank turns taken, and only for players who got there. */
+    bestScore: (p) => (p.score >= BLOW_TARGET ? p.turns : null),
+    diceCount: () => BLOW_DICE,
+    hasStarted: () => state.players.some((p) => p.turns > 0) || !!state.dice,
+    stripScore: (p) => fmt(p.score),
+  };
+}
