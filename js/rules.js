@@ -172,6 +172,9 @@ export function canMake(total, open) {
 // ---------------- Blow (Farkle) ----------------
 export const BLOW_DICE = 6;
 export const BLOW_TARGET = 10000;
+export const BLOW_OPENING = 1000; // least a player can bank to get on the board
+/** May a player with `score` banked bank `points` more? */
+export const blowCanBank = (score, points) => points > 0 && (score > 0 || points >= BLOW_OPENING);
 MODES.blow = {
   id: 'blow', label: 'Blow', colored: false, turns: 1, categories: [], ids: new Set(),
   // Everyone ends near 10,000, so the best-games list ranks by how few turns it took.

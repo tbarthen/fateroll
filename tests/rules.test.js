@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MODES, basicBonus, canMake, openTiles, openSum, oneDieAllowed, blowScore, blowUsable, blowCanScore } from '../js/rules.js';
+import { MODES, basicBonus, canMake, openTiles, openSum, oneDieAllowed, blowCanBank, blowScore, blowUsable, blowCanScore } from '../js/rules.js';
 
 const K = MODES.kismet;
 const C = MODES.classic;
@@ -87,4 +87,11 @@ test('blow: which dice can be set aside', () => {
   assert.ok(blowUsable(4, [4, 4, 4, 2]));
   assert.ok(!blowUsable(2, [4, 4, 4, 2]));
   assert.ok(blowUsable(2, [1, 2, 3, 4, 5, 6]));
+});
+
+test('blow: the first bank must be at least 1,000', () => {
+  assert.ok(!blowCanBank(0, 950));
+  assert.ok(blowCanBank(0, 1000));
+  assert.ok(blowCanBank(1000, 50));
+  assert.ok(!blowCanBank(1000, 0));
 });

@@ -4,7 +4,7 @@
 import { toast } from './ui.js';
 import { store, KEYS } from './storage.js';
 
-export const APP_VERSION = 45;
+export const APP_VERSION = 46;
 
 /** Show "Updated to vN" once after an update (not on a first install). */
 export function announceVersion(returningUser) {

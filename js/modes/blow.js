@@ -2,7 +2,7 @@
 // A roll with nothing to set aside is a "blow": the turn's points are lost.
 import { $, toast, buzz, HAPTIC, fmt } from '../ui.js';
 import { state, player, later, pushUndo, dropUndo, ROLLS_PER_TURN } from '../game.js';
-import { BLOW_DICE, BLOW_TARGET, blowScore, blowUsable, blowCanScore } from '../rules.js';
+import { BLOW_DICE, BLOW_TARGET, BLOW_OPENING, blowCanBank, blowScore, blowUsable, blowCanScore } from '../rules.js';
 import { cleanName, validDice, validIndex } from '../storage.js';
 
 const NONE = () => new Array(BLOW_DICE).fill(false);
@@ -71,7 +71,7 @@ export function createBlow(app) {
   /** Bank the turn's points. */
   function primary() {
     const points = pickedScore();
-    if (!points) return;
+    if (!points || !blowCanBank(player().score, player().pot + points)) return;
     pushUndo('bank', table.held);
     buzz(HAPTIC.commit);
     endTurn(player().pot + points);
@@ -122,13 +122,14 @@ export function createBlow(app) {
     const points = pickedScore();
     const pot = state.rolling ? state.preRoll?.pot ?? 0 : p.pot;
     const atStake = pot + points;
+    const canBank = points > 0 && blowCanBank(p.score, atStake);
     const free = freeCount();
     const isBlown = blown();
     const lastTurn = state.players.some((pl) => pl.done);
 
     $('blow-banked').textContent = fmt(p.score);
     $('blow-pot').textContent = isBlown ? '0' : fmt(atStake);
-    $('blow-after').textContent = fmt(p.score + (isBlown ? 0 : atStake));
+    $('blow-after').textContent = fmt(p.score + (isBlown || !blowCanBank(p.score, atStake) ? 0 : atStake));
 
     let status;
     if (over) status = 'Game over';
@@ -137,7 +138,8 @@ export function createBlow(app) {
     else if (isBlown) status = pot ? `Nothing scores · <b>${fmt(pot)}</b> lost` : 'Nothing scores · turn over';
     else if (!picked().length) status = 'Tap scoring dice to set aside';
     else if (!points) status = 'Those dice don\'t all score yet';
-    else if (!free) status = '<b>Hot dice!</b> Roll all six again, or bank';
+    else if (!free) status = `<b>Hot dice!</b> Roll all six again${canBank ? ', or bank' : ''}`;
+    else if (!canBank) status = `<b>${fmt(BLOW_OPENING - atStake)}</b> more to get on the board`;
     else status = `Set aside <b>${fmt(points)}</b> · roll again or bank`;
 
     return {
@@ -146,8 +148,8 @@ export function createBlow(app) {
       rollLabel: `Roll ${state.dice && points ? free || BLOW_DICE : ''} `,
       rollSub: points ? `risk ${fmt(atStake)}` : state.dice || state.rolling ? '' : '6 dice',
       rollDisabled: state.rolling || over || (!!state.dice && !points),
-      action: points ? `Bank ${fmt(atStake)}` : null,
-      idleAction: 'Bank',
+      action: canBank ? `Bank ${fmt(atStake)}` : null,
+      idleAction: p.score || over ? 'Bank' : `Bank ${fmt(BLOW_OPENING)}+`,
       status,
     };
   }
