@@ -182,16 +182,14 @@ MODES.blow = {
   computer: true, // can be played against the computer
 };
 
-const KIND = { 4: 1000, 5: 2000, 6: 3000 };
-const ONES = { ...KIND, 3: 1000, 4: 2000 }; // 1s are worth more
+/** Three of a kind: 1,000 for 1s, else 100 times the number. Each extra die doubles it. */
+const kindScore = (face, n) => (face === '1' ? 1000 : face * 100) * 2 ** (n - 3);
 /** Points for setting aside exactly these dice; 0 unless every one of them scores. */
 export function blowScore(dice) {
   const c = counts(dice);
   let total = 0;
   for (const [face, n] of Object.entries(c)) {
-    if (n >= 3 && face === '1') total += ONES[n];
-    else if (n >= 4) total += KIND[n];
-    else if (n === 3) total += face * 100;
+    if (n >= 3) total += kindScore(face, n);
     else if (face === '1') total += n * 100;
     else if (face === '5') total += n * 50;
     else { total = 0; break; }

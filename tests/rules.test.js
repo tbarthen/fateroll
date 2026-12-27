@@ -73,7 +73,8 @@ test('shut the box tiles', () => {
 test('blow scoring', () => {
   const cases = [
     [[1], 100], [[5], 50], [[1, 1, 5], 250], [[1, 1, 1], 1000], [[1, 1, 1, 5, 5], 1100], [[1, 1, 1, 1], 2000], [[2, 2, 2], 200], [[6, 6, 6, 1], 700],
-    [[4, 4, 4, 4], 1000], [[4, 4, 4, 4, 5], 1050], [[3, 3, 3, 3, 3], 2000], [[2, 2, 2, 2, 2, 2], 3000],
+    [[2, 2, 2, 2], 400], [[5, 5, 5, 5], 1000], [[6, 6, 6, 6], 1200], [[4, 4, 4, 4, 5], 850], [[3, 3, 3, 3, 3], 1200],
+    [[2, 2, 2, 2, 2, 2], 1600], [[1, 1, 1, 1, 1], 4000],
     [[6, 5, 4, 3, 2, 1], 1500], [[2, 2, 3, 3, 4, 4], 1500], [[1, 1, 1, 1, 5, 5], 2100], [[4, 4, 4, 4, 5, 5], 1500], [[2, 2, 2, 3, 3, 3], 2500],
     [[], 0], [[2], 0], [[1, 2], 0], [[2, 2, 3, 3], 0], [[1, 2, 3, 4, 5], 0], [[1, 1, 3, 3, 4, 6], 0],
   ];
@@ -93,7 +94,7 @@ test('blow: three or more of a kind move together', () => {
 
 test('blow: the computer plays sensibly', () => {
   const move = (dice, turn) => blowComputerMove(dice, { pot: 0, score: 2000, ...turn });
-  assert.deepEqual(move([4, 4, 4, 4, 2, 3]), { hold: [0, 1, 2, 3], bank: true }); // 1,000, two dice left
+  assert.deepEqual(move([4, 4, 4, 4, 2, 3]), { hold: [0, 1, 2, 3], bank: true }); // 800, two dice left
   assert.equal(move([1, 2, 3, 3, 4, 6]).bank, false); // only 100: roll on
   assert.equal(move([1, 5], { pot: 300 }).bank, false); // hot dice: all six again
   assert.equal(move([4, 4, 4, 2, 3], { score: 0 }).bank, false); // not on the board yet
