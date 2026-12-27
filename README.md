@@ -14,7 +14,7 @@ A 3D dice game PWA with four games: Kismet, Yahtzee, Shut the Box and Blow (Fark
 | `js/main.js` | Entry point. Shared controls, saving, undo, new game, switching games (unfinished ones are kept), game over, high scores. |
 | `js/modes/scorecard.js` | Kismet and Yahtzee (`classic` in the code) play (holds, box picking, score preview). |
 | `js/modes/shutbox.js` | Shut the Box play (tiles, one/two dice, end of round). |
-| `js/modes/blow.js` | Blow play (setting dice aside, banking, last round). |
+| `js/modes/blow.js` | Blow play (setting dice aside, banking, last round, the computer opponent). |
 | `js/rules.js` | Pure scoring and tile rules. No DOM; unit-tested. |
 | `js/games-menu.js` | The always-visible list of games (beside the table on a computer, a strip on top on a phone). |
 | `js/game.js` | Shared state, undo stack, cancellable delayed actions. |

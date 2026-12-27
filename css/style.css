@@ -253,6 +253,8 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
 .counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .counts button { height: 64px; border-radius: 12px; border: 2px solid #4c755f; background: var(--panel-2); font-size: 26px; font-weight: 700; }
 .counts button.on { background: var(--gold); border-color: var(--gold); color: #2a1d00; }
+.rivals { grid-template-columns: 1fr 1fr; margin-top: 10px; }
+.rivals button { height: 52px; padding: 0 6px; font-size: 16px; }
 .names-label { margin-top: 14px; color: var(--muted); font-size: 14px; }
 #dlg-players { width: min(440px, calc(100vw - 32px)); }
 
@@ -281,6 +283,7 @@ select, .names input { font: inherit; font-size: 16px; color: var(--text); backg
   .meta { text-align: right; font-size: 18px; color: var(--text); }
   .meta b { font-size: 20px; }
   .status { font-size: 16px; }
+  .pl { font-size: 17px; padding: 4px 16px; }
   .notice { font-size: 19px; padding: 14px 20px; }
   dialog { max-width: 560px; padding: 24px 28px; }
   #dlg-rules { padding-bottom: 0; }

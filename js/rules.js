@@ -179,6 +179,7 @@ MODES.blow = {
   id: 'blow', label: 'Blow', colored: false, turns: 1, categories: [], ids: new Set(),
   // Everyone ends near 10,000, so the best-games list ranks by how few turns it took.
   bestIsLow: true, bestUnit: ' turns',
+  computer: true, // can be played against the computer
 };
 
 const KIND = { 4: 1000, 5: 2000, 6: 3000 };
@@ -212,5 +213,34 @@ export function blowGroup(dice, kept, i, hold) {
   const scoresAlone = dice[i] === 1 || dice[i] === 5;
   return same.length >= 3 && (hold || !scoresAlone) ? same : [i];
 }
+// The computer's judgment: the chance that a roll of n dice scores nothing, and roughly what
+// is gained by rolling on when it does score.
+const BLOW_RISK = [0, 0.667, 0.444, 0.278, 0.157, 0.077, 0.023];
+const BLOW_GAIN = [0, 300, 200, 200, 250, 350, 500];
+/**
+ * The computer's move after a roll: which dice to set aside, and whether to bank then.
+ * @param {number[]} thrown the dice just rolled (something in them scores)
+ * @param {{ pot: number, score: number, toBeat?: number|null }} turn points already set aside this
+ *   turn, points banked, and on the last turn the score to beat
+ * @returns {{ hold: number[], bank: boolean }} indices into `thrown`
+ */
+export function blowComputerMove(thrown, { pot, score, toBeat = null }) {
+  let best = null;
+  for (let mask = 1; mask < 1 << thrown.length; mask++) {
+    const hold = thrown.flatMap((_, i) => (mask & (1 << i) ? [i] : []));
+    const points = blowScore(hold.map((i) => thrown[i]));
+    if (!points) continue;
+    const total = pot + points;
+    const left = thrown.length - hold.length || BLOW_DICE; // all six again
+    const rollOn = (1 - BLOW_RISK[left]) * (total + BLOW_GAIN[left]);
+    const behind = toBeat != null && score + total <= toBeat;
+    const winning = !behind && (toBeat != null || score + total >= BLOW_TARGET);
+    const bank = blowCanBank(score, total) && !behind && (winning || total >= rollOn);
+    const worth = bank ? total + (winning ? BLOW_TARGET : 0) : rollOn;
+    if (!best || worth > best.worth) best = { hold, bank, worth };
+  }
+  return { hold: best.hold, bank: best.bank };
+}
+
 /** Is there anything at all to set aside in this roll? */
 export const blowCanScore = (dice) => dice.some((v) => blowUsable(v, dice));

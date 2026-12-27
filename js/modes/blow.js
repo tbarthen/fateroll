@@ -1,8 +1,8 @@
 // Blow (Farkle): roll six dice, set aside scoring ones, then roll the rest or bank.
 // A roll with nothing to set aside is a "blow": the turn's points are lost.
 import { $, toast, buzz, HAPTIC, fmt } from '../ui.js';
-import { state, player, later, pushUndo, dropUndo, ROLLS_PER_TURN } from '../game.js';
-import { BLOW_DICE, BLOW_TARGET, BLOW_OPENING, blowCanBank, blowScore, blowUsable, blowCanScore, blowGroup } from '../rules.js';
+import { state, player, later, isPending, pushUndo, dropUndo, ROLLS_PER_TURN } from '../game.js';
+import { BLOW_DICE, BLOW_TARGET, BLOW_OPENING, blowCanBank, blowScore, blowUsable, blowCanScore, blowGroup, blowComputerMove } from '../rules.js';
 import { cleanName, validDice, validIndex } from '../storage.js';
 
 const NONE = () => new Array(BLOW_DICE).fill(false);
@@ -11,8 +11,9 @@ const NONE = () => new Array(BLOW_DICE).fill(false);
 export function createBlow(app) {
   const { table } = app;
   // Per player: score = banked; pot = points set aside in earlier rolls of this turn;
-  // kept[i] = die i was set aside in an earlier roll; done = has had their last turn.
-  const newPlayer = (name) => ({ name, scores: {}, score: 0, turns: 0, pot: 0, kept: NONE(), done: false });
+  // kept[i] = die i was set aside in an earlier roll; done = has had their last turn;
+  // cpu = played by the computer.
+  const newPlayer = (name) => ({ name, scores: {}, score: 0, turns: 0, pot: 0, kept: NONE(), done: false, cpu: false });
   const isOver = () => state.players.every((p) => p.done);
   const totals = (p) => ({ grand: p.score });
   const canAct = () => !!state.dice && !state.rolling && !isOver();
@@ -27,6 +28,7 @@ export function createBlow(app) {
 
   function onDieTap(i) {
     if (isOver()) return;
+    if (player().cpu) return toast("It's the computer's turn");
     if (!canAct()) return toast(state.rolling ? 'Wait for the dice to stop' : 'Roll first');
     if (blown()) return;
     if (player().kept[i]) return toast('Already set aside');
@@ -42,11 +44,13 @@ export function createBlow(app) {
     if (state.rolling || isOver()) return;
     const points = pickedScore();
     if (state.dice && !points) return;
-    pushUndo('roll', table.held);
+    // Undo steps back through your own moves; the computer's go with them.
+    const { cpu } = player();
+    if (!cpu) pushUndo('roll', table.held);
     // The pot only moves on once the dice land, so a reload mid-roll gives the roll back whole.
     const pre = state.dice ? { dice: state.dice, held: table.held.slice(), pot: player().pot + points } : null;
     if (freeCount() === 0) table.held.fill(false); // hot dice: all six go again
-    if (!table.roll()) return dropUndo();
+    if (!table.roll()) return cpu ? undefined : dropUndo();
     state.preRoll = pre;
     state.rolling = true;
     state.dice = null;
@@ -72,8 +76,10 @@ export function createBlow(app) {
   function primary() {
     const points = pickedScore();
     if (!points || !blowCanBank(player().score, player().pot + points)) return;
-    pushUndo('bank', table.held);
-    buzz(HAPTIC.commit);
+    if (!player().cpu) {
+      pushUndo('bank', table.held);
+      buzz(HAPTIC.commit);
+    }
     endTurn(player().pot + points);
   }
 
@@ -89,10 +95,42 @@ export function createBlow(app) {
       if (!state.players[n].done) { state.cur = n; break; }
     }
     if (p.done && !lastRound && !isOver()) toast(`${fmt(p.score)}! Last turns`);
-    else if (points) toast(`+${fmt(points)}`);
+    else if (points) toast(`${p.cpu ? 'Computer ' : ''}+${fmt(points)}`);
     app.save();
     app.render();
     if (isOver()) app.endGameSoon(1200);
+  }
+
+  // ---------- The computer's turn ----------
+  // One step at a time, slowly enough to follow: roll, set dice aside, then roll on or bank.
+  // Each step is set off by the render after the one before, so it carries on by itself after
+  // a reload, an undo or coming back from another game.
+  let timer = null;
+  const cpuToMove = () => state.mode === 'blow' && player().cpu && !isOver() && !state.rolling && !isPending() && !blown();
+
+  function autoplay() {
+    clearTimeout(timer);
+    if (cpuToMove()) timer = setTimeout(cpuStep, state.dice && picked().length ? 1000 : 800);
+  }
+
+  function cpuStep() {
+    if (!cpuToMove()) return;
+    if (document.querySelector('dialog[open]')) { // wait until someone is watching
+      timer = setTimeout(cpuStep, 400);
+      return;
+    }
+    if (!state.dice) return roll();
+    const p = player();
+    const loose = state.dice.flatMap((_, i) => (p.kept[i] ? [] : [i]));
+    const finished = state.players.filter((pl) => pl.done).map((pl) => pl.score);
+    const move = blowComputerMove(thrown(), { pot: p.pot, score: p.score, toBeat: finished.length ? Math.max(...finished) : null });
+    const hold = new Set(move.hold.map((k) => loose[k]));
+    if (loose.some((i) => table.held[i] !== hold.has(i))) {
+      for (const i of loose) if (table.held[i] !== hold.has(i)) table.setHeld(i, hold.has(i));
+      app.save();
+      app.render();
+    } else if (move.bank) primary();
+    else roll();
   }
 
   function restore(s) {
@@ -102,6 +140,7 @@ export function createBlow(app) {
       score: whole(p?.score),
       turns: whole(p?.turns),
       done: p?.done === true,
+      cpu: p?.cpu === true,
     }));
     state.cur = validIndex(s.cur, state.players.length);
     if (player().done) state.cur = Math.max(0, state.players.findIndex((p) => !p.done));
@@ -134,6 +173,7 @@ export function createBlow(app) {
     let status;
     if (over) status = 'Game over';
     else if (state.rolling) status = 'Rolling…';
+    else if (p.cpu && !isBlown) status = !state.dice ? 'about to roll' : points ? `sets aside <b>${fmt(points)}</b>` : 'choosing dice';
     else if (!state.dice) status = lastTurn ? 'Last turn · tap <b>Roll</b>' : 'Tap <b>Roll</b> for your turn';
     else if (isBlown) status = pot ? `Nothing scores · <b>${fmt(pot)}</b> lost` : 'Nothing scores · turn over';
     else if (!picked().length) status = 'Tap scoring dice to set aside';
@@ -147,8 +187,8 @@ export function createBlow(app) {
       turn: lastTurn ? 'Last turn' : `Turn ${p.turns + 1}`,
       rollLabel: `Roll ${state.dice && points ? free || BLOW_DICE : ''} `,
       rollSub: points ? `risk ${fmt(atStake)}` : state.dice || state.rolling ? '' : '6 dice',
-      rollDisabled: state.rolling || over || (!!state.dice && !points),
-      action: canBank ? `Bank ${fmt(atStake)}` : null,
+      rollDisabled: p.cpu || state.rolling || over || (!!state.dice && !points),
+      action: canBank && !p.cpu ? `Bank ${fmt(atStake)}` : null,
       idleAction: p.score || over ? 'Bank' : `Bank ${fmt(BLOW_OPENING)}+`,
       status,
     };
@@ -162,6 +202,7 @@ export function createBlow(app) {
   return {
     panel: 'blow',
     undoKind: 'bank',
+    autoplay,
     build() {},
     render,
     roll,

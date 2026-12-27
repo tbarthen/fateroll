@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MODES, basicBonus, canMake, openTiles, openSum, oneDieAllowed, blowCanBank, blowScore, blowUsable, blowCanScore, blowGroup } from '../js/rules.js';
+import { MODES, basicBonus, canMake, openTiles, openSum, oneDieAllowed, blowCanBank, blowScore, blowUsable, blowCanScore, blowGroup, blowComputerMove } from '../js/rules.js';
 
 const K = MODES.kismet;
 const C = MODES.classic;
@@ -89,6 +89,37 @@ test('blow: three or more of a kind move together', () => {
   assert.deepEqual(blowGroup([5, 5, 5, 2, 3, 6], none, 1, false), [1]); // a 5 can come back alone
   // Dice from earlier rolls don't join in
   assert.deepEqual(blowGroup([5, 5, 5, 2, 3, 6], [true, false, false, false, false, false], 1, true), [1]);
+});
+
+test('blow: the computer plays sensibly', () => {
+  const move = (dice, turn) => blowComputerMove(dice, { pot: 0, score: 2000, ...turn });
+  assert.deepEqual(move([4, 4, 4, 4, 2, 3]), { hold: [0, 1, 2, 3], bank: true }); // 1,000, two dice left
+  assert.equal(move([1, 2, 3, 3, 4, 6]).bank, false); // only 100: roll on
+  assert.equal(move([1, 5], { pot: 300 }).bank, false); // hot dice: all six again
+  assert.equal(move([4, 4, 4, 2, 3], { score: 0 }).bank, false); // not on the board yet
+  assert.equal(move([1, 2], { pot: 500, toBeat: 10000, score: 9000 }).bank, false); // must beat 10,000
+  assert.equal(move([1, 2, 3, 3, 4, 6], { score: 9950 }).bank, true); // that wins
+
+  // Played out, a game takes a believable number of turns.
+  let seed = 7;
+  const die = () => ((seed = (seed * 48271) % 2147483647) % 6) + 1;
+  let turns = 0;
+  for (let g = 0; g < 40; g++) {
+    for (let score = 0; score < 10000; turns++) {
+      let pot = 0;
+      for (let n = 6; ;) {
+        const dice = Array.from({ length: n }, die);
+        if (!blowCanScore(dice)) break;
+        const { hold, bank } = move(dice, { pot, score });
+        const points = blowScore(hold.map((i) => dice[i]));
+        assert.ok(points > 0);
+        pot += points;
+        if (bank) { assert.ok(blowCanBank(score, pot)); score += pot; break; }
+        n = n - hold.length || 6;
+      }
+    }
+  }
+  assert.ok(turns / 40 > 14 && turns / 40 < 32, `${turns / 40} turns a game`);
 });
 
 test('blow: which dice can be set aside', () => {

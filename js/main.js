@@ -87,6 +87,9 @@ function newGame(names, id = state.mode, undoTo = null) {
     undo: undoTo,
     bestIds: null,
   });
+  if (mode().computer && state.players.length === 1 && !store.get(KEYS.solo, false)) {
+    state.players.push({ ...game().newPlayer('Computer'), cpu: true });
+  }
   table.setActiveCount(game().diceCount());
   table.placeDiceInRow();
   save();
@@ -194,7 +197,7 @@ function render() {
   $('grand').innerHTML = v.grand;
   $('turn').textContent = over ? 'Game over' : (wide.matches && turnText(v.turn)) || v.turn;
   $('game-name').textContent = mode().label;
-  $('tool-players').textContent = `Players: ${state.players.length}`;
+  $('tool-players').textContent = `Players: ${playerNames().length}${state.players.some((pl) => pl.cpu) ? ' + computer' : ''}`;
   $('tool-undo').classList.toggle('ready', !!state.undo && !state.rolling);
   showGames(state.mode, parked);
 
@@ -227,6 +230,7 @@ function render() {
   $('left').innerHTML = v.left || '';
   $('left').hidden = !v.left;
   $('status').innerHTML = counted + who + say(v.status);
+  g.autoplay?.();
 }
 
 // ---------- Game over and high scores ----------
@@ -236,6 +240,7 @@ function gameOver() {
   const date = new Date().toISOString().slice(0, 10);
   const bestScore = g.bestScore || ((p) => g.totals(p).grand);
   const entries = state.players
+    .filter((p) => !p.cpu)
     .map((p, i) => ({ score: bestScore(p), name: p.name, date, id: Date.now() + i, mode: state.mode }))
     .filter((e) => e.score != null);
   const top = addHighScores(entries, state.mode);
@@ -247,7 +252,7 @@ function gameOver() {
     const dir = mode().lowerIsBetter ? 1 : -1;
     const ranked = state.players.map((p) => ({ p, grand: g.totals(p).grand })).sort((a, b) => dir * (a.grand - b.grand));
     const tie = ranked[1] && ranked[1].grand === ranked[0].grand;
-    $('over-title').textContent = tie ? "It's a tie!" : `${ranked[0].p.name} wins!`;
+    $('over-title').textContent = tie ? "It's a tie!" : ranked[0].p.name === 'You' ? 'You win!' : `${ranked[0].p.name} wins!`;
     $('over-score').textContent = fmt(ranked[0].grand);
     $('over-detail').innerHTML = ranked.map((r) => `${esc(r.p.name)}: <b>${fmt(r.grand)}</b>`).join(' · ');
     $('over-bonus').hidden = true;
@@ -277,21 +282,30 @@ function fillBest(ol, list, highlight = new Set()) {
 }
 
 // ---------- Players dialog ----------
-const playerNames = () => state.players.map((p) => p.name);
+/** The people playing (not the computer). */
+const playerNames = () => state.players.filter((p) => !p.cpu).map((p) => p.name);
+let solo = false; // picked in the dialog: play alone rather than against the computer
 
 function openPlayers() {
   if (busy()) return;
-  drawPlayers(state.players.length);
+  solo = store.get(KEYS.solo, false);
+  drawPlayers(playerNames().length);
   $('dlg-players').showModal();
 }
 
 function drawPlayers(n) {
   const box = $('np-names');
   const typed = $('dlg-players').open ? [...box.querySelectorAll('input')].map((i) => i.value) : [];
-  const saved = multi() ? playerNames() : store.get(KEYS.names, []);
+  const saved = playerNames().length > 1 ? playerNames() : store.get(KEYS.names, []);
   for (const b of $('np-count').children) {
     b.classList.toggle('on', +b.value === n);
     b.setAttribute('aria-pressed', String(+b.value === n));
+  }
+  $('np-rival').hidden = n > 1 || !mode().computer;
+  for (const b of $('np-rival').children) {
+    const on = (b.value === 'solo') === solo;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
   }
   box.innerHTML = '';
   for (let i = 0; i < n; i++) {
@@ -363,10 +377,12 @@ for (const id of ['btn-menu-players', 'tool-players']) {
   $(id).addEventListener('click', () => { $('dlg-menu').close(); openPlayers(); });
 }
 for (const b of $('np-count').children) b.addEventListener('click', () => drawPlayers(+b.value));
+for (const b of $('np-rival').children) b.addEventListener('click', () => { solo = b.value === 'solo'; drawPlayers(1); });
 $('np-start').addEventListener('click', (e) => {
   e.preventDefault();
   const names = [...$('np-names').querySelectorAll('input')].map((inp) => inp.value.trim() || inp.placeholder);
   if (names.length > 1) store.set(KEYS.names, names);
+  else if (mode().computer) store.set(KEYS.solo, solo);
   $('dlg-players').close();
   startOver(names);
 });

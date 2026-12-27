@@ -10,6 +10,7 @@ export const KEYS = {
   best: 'fateroll.best.v1',
   sound: 'fateroll.sound.v1',
   names: 'fateroll.names.v1',
+  solo: 'fateroll.solo.v1', // one player: true = by themselves, not against the computer
 };
 
 export const store = {
