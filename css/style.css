@@ -62,8 +62,8 @@ button:disabled { opacity: 0.45; cursor: default; transform: none !important; }
 /* Scored box: green with a bold white score. Unscored box: dark, with a bright name; a yellow
    number is what the current dice would earn there (not yours yet), blank if nothing.
    Totals aren't boxes, so they sit apart below as plain text. */
-.boxes { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.boxes .row { background-color: #0c1611; }
+.boxes { border: 1.5px solid #fff; border-radius: 12px; overflow: hidden; }
+.boxes .row { background-color: #0c1611; border-bottom-color: rgba(255, 255, 255, 0.35); }
 .boxes .row:last-child { border-bottom: 0; }
 .row.open .name { color: #fff; font-weight: 700; }
 .row.open .val { color: var(--gold); font-weight: 800; }
